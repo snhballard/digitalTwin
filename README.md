@@ -1,8 +1,10 @@
 # digitalTwin
-Repository for the UVA Digital Twin project, group 11, P2 2026.
+
+Repository for the UvA Digital Twin project, Group 11, P2 2026.
 
 # Project Structure
 
+```text
 digital-twin-t1d/
 ├── README.md
 ├── docker-compose.yml
@@ -15,3 +17,4 @@ digital-twin-t1d/
 ├── ml/
 ├── dashboard/
 └── report/
+```
