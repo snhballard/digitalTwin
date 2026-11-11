@@ -1,0 +1,295 @@
+Scanning /Users/sophia/Workspace/amst/digitalTwin/digitalTwin/data/raw
+
+=== HUPA0001P ===
+subfolders: ['fitbit', 'free_style_sensor', 'medtronic_insulin_pump'] | pump: ['medtronic_insulin_pump']
+fitbit cals: files=22 range=('2018-06-13', '2018-07-04')
+fitbit heart: files=18 range=('2018-06-13', '2018-06-30')
+fitbit steps: files=22 range=('2018-06-13', '2018-07-04')
+fitbit sleep: files=26 range=('2018-06-14', '2018-06-28')
+libre: FAILED HUPA0001P_free_style_sensor_2018-06-13_2018-06-27.csv 'Hora'
+medtronic_insulin_pump: HUPA0001P_medtronic_insulin_pump_&_sensor_2018-06-13_2018-06-27.csv
+  columns: ['Last Name', 'First Name', 'Patient ID', 'Start Date', 'End Date', 'Unnamed: 5', 'Device', 'Paradigm Veo - 754', 'Unnamed: 8', 'Unnamed: 9', 'Unnamed: 10', 'Unnamed: 11', 'Unnamed: 12', 'Unnamed: 13', 'Unnamed: 14', 'Unnamed: 15', 'Unnamed: 16', 'Unnamed: 17', 'Unnamed: 18', 'Unnamed: 19', 'Unnamed: 20', 'Unnamed: 21', 'Unnamed: 22', 'Unnamed: 23', 'Unnamed: 24', 'Unnamed: 25', 'Unnamed: 26', 'Unnamed: 27', 'Unnamed: 28', 'Unnamed: 29', 'Unnamed: 30', 'Unnamed: 31', 'Unnamed: 32', 'Unnamed: 33', 'Unnamed: 34', 'Unnamed: 35', 'Unnamed: 36', 'Unnamed: 37', 'Unnamed: 38', 'Unnamed: 39', 'Unnamed: 40', 'Unnamed: 41', 'Unnamed: 42', 'Unnamed: 43', 'Unnamed: 44', 'Unnamed: 45', 'Unnamed: 46']
+  rows: 14700
+
+=== HUPA0002P ===
+subfolders: ['fitbit', 'free_style_sensor', 'roche_insulin_pump'] | pump: ['roche_insulin_pump']
+fitbit cals: files=14 range=('2018-06-13', '2018-06-26')
+fitbit heart: files=14 range=('2018-06-13', '2018-06-26')
+fitbit steps: files=14 range=('2018-06-13', '2018-06-26')
+fitbit sleep: files=11 range=('2018-06-14', '2018-06-24')
+libre: FAILED HUPA0002P_free_style_sensor_2018-06-13_2018-06-27.csv 'Hora'
+roche_insulin_pump: HUPA0002P_roche_insulin_pump_glucometer_2018-06-11_2018-06-28.csv
+  columns: ['Nombre', 'NHC', 'Fecha', 'Hora', 'Hito', 'Glucemia', 'Unidad Glucemia', 'Pre&Post', 'Hidratos de Carbono', 'Insulina 1', 'Insulina 2', 'Insulina 3', 'Tipo de Bolo', 'Unidades', 'Dosis Basal (UI/H)', 'Perfil', 'Total Bolo', 'Total Basal y Bolo', 'Eventos S.I.', 'Evento', 'Comentarios']
+  rows: 674
+  Eventos S.I.: {'Parada': 11, 'Arranque': 11, 'Cambiada 1': 1, 'Hora / fecha fijada': 1}
+  Tipo de Bolo: {'Std': 88}
+  Pre&Post non-null: 0 e.g. []
+  Insulina 1 non-null: 0 e.g. []
+  Insulina 2 non-null: 0 e.g. []
+  Insulina 3 non-null: 0 e.g. []
+  carbs non-null: 76 e.g. [10.0, 15.0, 120.0, 24.0, 5.0, 80.0, 35.0, 150.0]
+
+=== HUPA0003P ===
+subfolders: ['fitbit', 'free_style_sensor', 'medtronic_insulin_pump'] | pump: ['medtronic_insulin_pump']
+fitbit cals: files=14 range=('2018-06-13', '2018-06-26')
+fitbit heart: files=14 range=('2018-06-13', '2018-06-26')
+fitbit steps: files=14 range=('2018-06-13', '2018-06-26')
+fitbit sleep: files=14 range=('2018-06-13', '2018-06-26')
+libre: header_skip=1 rows=1481 range=2018-06-13 17:11:00 -> 2018-06-27 15:59:00 | file range=('2018-06-13', '2018-06-13')
+  record types: {0: 1334, 1: 146, 5: 1}
+  IDs repeated: 1 | rows out of time order: 118
+medtronic_insulin_pump: HUPA0003P_medtronic_insulin_pump_&_sensor_2018-06-13_2018-06-27.csv
+  columns: ['Last Name', 'First Name', 'Patient ID', 'Start Date', 'End Date', 'Unnamed: 5', 'Device', 'Paradigm Veo - 754', 'Unnamed: 8', 'Unnamed: 9', 'Unnamed: 10', 'Unnamed: 11', 'Unnamed: 12', 'Unnamed: 13', 'Unnamed: 14', 'Unnamed: 15', 'Unnamed: 16', 'Unnamed: 17', 'Unnamed: 18', 'Unnamed: 19', 'Unnamed: 20', 'Unnamed: 21', 'Unnamed: 22', 'Unnamed: 23', 'Unnamed: 24', 'Unnamed: 25', 'Unnamed: 26', 'Unnamed: 27', 'Unnamed: 28', 'Unnamed: 29', 'Unnamed: 30', 'Unnamed: 31', 'Unnamed: 32', 'Unnamed: 33', 'Unnamed: 34', 'Unnamed: 35', 'Unnamed: 36', 'Unnamed: 37', 'Unnamed: 38', 'Unnamed: 39', 'Unnamed: 40', 'Unnamed: 41', 'Unnamed: 42', 'Unnamed: 43', 'Unnamed: 44', 'Unnamed: 45', 'Unnamed: 46']
+  rows: 849
+
+=== HUPA0004P ===
+subfolders: ['fitbit', 'free_style_sensor', 'roche_insulin_pump'] | pump: ['roche_insulin_pump']
+fitbit cals: files=14 range=('2018-07-09', '2018-07-22')
+fitbit heart: files=14 range=('2018-07-09', '2018-07-22')
+fitbit steps: files=14 range=('2018-07-09', '2018-07-22')
+fitbit sleep: files=13 range=('2018-07-10', '2018-07-22')
+libre: header_skip=1 rows=971 range=2018-07-09 15:30:00 -> 2018-07-20 16:49:00 | file range=('2018-07-09', '2018-07-09')
+  record types: {0: 904, 4: 10, 1: 52, 5: 5}
+  IDs repeated: 15 | rows out of time order: 41
+roche_insulin_pump: HUPA0004P_roche_insulin_pump_&_sensor_2018-07-09_2018-07-24.csv
+  columns: ['NHC', 'Fecha', 'Hora', 'Hito', 'Glucemia', 'Unidad Glucemia', 'Pre&Post', 'Hidratos de Carbono', 'Insulina 1', 'Insulina 2', 'Insulina 3', 'Tipo de Bolo', 'Unidades', 'Dosis Basal (UI/H)', 'Perfil', 'Total Bolo', 'Total Basal y Bolo', 'Eventos S.I.', 'Evento', 'Comentarios']
+  rows: 3429
+  Eventos S.I.: {'Parada': 145, 'Arranque': 142, 'Fin de TBR (cancelada)': 18, '0  ': 15, '0  no text available: null  idioma: es': 18, '60  ': 21, '60  no text available: null  idioma: es': 6, 'Fin de TBR': 30, '20  ': 3, '20  no text available: null  idioma: es': 3, '30  ': 4, '30  no text available: null  idioma: es': 2, '70  ': 45, '70  no text available: null  idioma: es': 12, 'Puesta en servicio': 4, 'Paro': 4, '40  ': 2, '40  no text available: null  idioma: es': 3, '80  ': 15, '80  no text available: null  idioma: es': 3, '10  no text available: null  idioma: es': 1, 'Hora / fecha fijada': 1, 'Hora / fecha corregida': 1}
+  Tipo de Bolo: {'Std': 403}
+  Pre&Post non-null: 315 e.g. ['PRE', 'POST']
+  Insulina 1 non-null: 0 e.g. []
+  Insulina 2 non-null: 0 e.g. []
+  Insulina 3 non-null: 0 e.g. []
+  carbs non-null: 308 e.g. [110.0, 120.0, 90.0, 100.0, 80.0, 130.0, 60.0, 139.0]
+
+=== HUPA0005P ===
+subfolders: ['fitbit', 'free_style_sensor', 'medtronic_insulin_pump'] | pump: ['medtronic_insulin_pump']
+fitbit cals: files=14 range=('2018-07-09', '2018-07-22')
+fitbit heart: files=14 range=('2018-07-09', '2018-07-22')
+fitbit steps: files=14 range=('2018-07-09', '2018-07-22')
+fitbit sleep: files=10 range=('2018-07-10', '2018-07-22')
+libre: header_skip=1 rows=1554 range=2018-07-09 15:38:00 -> 2018-07-23 14:30:00 | file range=('2018-07-09', '2018-07-09')
+  record types: {1: 221, 0: 1333}
+  IDs repeated: 0 | rows out of time order: 192
+medtronic_insulin_pump: HUPA0005P_medtronic_insulin_pump_&_sensor_2018-07-09_2018-07-23.csv
+  columns: ['Last Name', 'First Name', 'Patient ID', 'Start Date', 'End Date', 'Unnamed: 5', 'Device', 'Paradigm Veo - 754', 'Unnamed: 8', 'Unnamed: 9', 'Unnamed: 10', 'Unnamed: 11', 'Unnamed: 12', 'Unnamed: 13', 'Unnamed: 14', 'Unnamed: 15', 'Unnamed: 16', 'Unnamed: 17', 'Unnamed: 18', 'Unnamed: 19', 'Unnamed: 20', 'Unnamed: 21', 'Unnamed: 22', 'Unnamed: 23', 'Unnamed: 24', 'Unnamed: 25', 'Unnamed: 26', 'Unnamed: 27', 'Unnamed: 28', 'Unnamed: 29', 'Unnamed: 30', 'Unnamed: 31', 'Unnamed: 32', 'Unnamed: 33', 'Unnamed: 34', 'Unnamed: 35', 'Unnamed: 36', 'Unnamed: 37', 'Unnamed: 38', 'Unnamed: 39', 'Unnamed: 40', 'Unnamed: 41', 'Unnamed: 42', 'Unnamed: 43', 'Unnamed: 44', 'Unnamed: 45', 'Unnamed: 46']
+  rows: 1030
+
+=== HUPA0006P ===
+subfolders: ['fitbit', 'free_style_sensor', 'medtronic_insulin_pump'] | pump: ['medtronic_insulin_pump']
+fitbit cals: files=14 range=('2018-07-09', '2018-07-22')
+fitbit heart: files=14 range=('2018-07-09', '2018-07-22')
+fitbit steps: files=14 range=('2018-07-09', '2018-07-22')
+fitbit sleep: files=11 range=('2018-07-10', '2018-07-18')
+libre: header_skip=1 rows=785 range=2018-07-09 15:44:00 -> 2018-07-17 14:31:00 | file range=('2018-07-09', '2018-07-09')
+  record types: {1: 57, 0: 728}
+  IDs repeated: 0 | rows out of time order: 44
+medtronic_insulin_pump: HUPA0006P_medtronic_insulin_pump_&_sensor_2018-07-09_2018-07-23.csv
+  columns: ['Last Name', 'First Name', 'Patient ID', 'Start Date', 'End Date', 'Unnamed: 5', 'Device', 'MiniMed 640G. MMT-1512/1712', 'Unnamed: 8', 'Unnamed: 9', 'Unnamed: 10', 'Unnamed: 11', 'Unnamed: 12', 'Unnamed: 13', 'Unnamed: 14', 'Unnamed: 15', 'Unnamed: 16', 'Unnamed: 17', 'Unnamed: 18', 'Unnamed: 19', 'Unnamed: 20', 'Unnamed: 21', 'Unnamed: 22', 'Unnamed: 23', 'Unnamed: 24', 'Unnamed: 25', 'Unnamed: 26', 'Unnamed: 27', 'Unnamed: 28', 'Unnamed: 29', 'Unnamed: 30', 'Unnamed: 31', 'Unnamed: 32', 'Unnamed: 33', 'Unnamed: 34', 'Unnamed: 35', 'Unnamed: 36', 'Unnamed: 37', 'Unnamed: 38', 'Unnamed: 39', 'Unnamed: 40', 'Unnamed: 41', 'Unnamed: 42', 'Unnamed: 43', 'Unnamed: 44', 'Unnamed: 45', 'Unnamed: 46']
+  rows: 2059
+
+=== HUPA0007P ===
+subfolders: ['fitbit', 'free_style_sensor', 'medtronic_insulin_pump'] | pump: ['medtronic_insulin_pump']
+fitbit cals: files=14 range=('2018-09-19', '2018-10-02')
+fitbit heart: files=14 range=('2018-09-19', '2018-10-02')
+fitbit steps: files=14 range=('2018-09-19', '2018-10-02')
+fitbit sleep: files=17 range=('2018-09-19', '2018-10-02')
+libre: header_skip=1 rows=1566 range=2018-09-12 20:36:00 -> 2018-10-03 14:03:00 | file range=('2018-09-19', '2018-09-19')
+  record types: {6: 2, 0: 1335, 1: 229}
+  IDs repeated: 0 | rows out of time order: 178
+medtronic_insulin_pump: HUPA0007P_medtronic_insulin_pump_&_sensor_2018-09-19_2018-10-03.csv
+  columns: ['Last Name', 'First Name', 'Patient ID', 'Start Date', 'End Date', 'Unnamed: 5', 'Device', 'Paradigm Veo - 754', 'Unnamed: 8', 'Unnamed: 9', 'Unnamed: 10', 'Unnamed: 11', 'Unnamed: 12', 'Unnamed: 13', 'Unnamed: 14', 'Unnamed: 15', 'Unnamed: 16', 'Unnamed: 17', 'Unnamed: 18', 'Unnamed: 19', 'Unnamed: 20', 'Unnamed: 21', 'Unnamed: 22', 'Unnamed: 23', 'Unnamed: 24', 'Unnamed: 25', 'Unnamed: 26', 'Unnamed: 27', 'Unnamed: 28', 'Unnamed: 29', 'Unnamed: 30', 'Unnamed: 31', 'Unnamed: 32', 'Unnamed: 33', 'Unnamed: 34', 'Unnamed: 35', 'Unnamed: 36', 'Unnamed: 37', 'Unnamed: 38', 'Unnamed: 39', 'Unnamed: 40', 'Unnamed: 41', 'Unnamed: 42', 'Unnamed: 43', 'Unnamed: 44', 'Unnamed: 45', 'Unnamed: 46']
+  rows: 3272
+
+=== HUPA0009P ===
+subfolders: ['fitbit', 'free_style_sensor', 'medtronic_insulin_pump'] | pump: ['medtronic_insulin_pump']
+fitbit cals: files=14 range=('2018-09-19', '2018-10-02')
+fitbit heart: files=14 range=('2018-09-19', '2018-10-02')
+fitbit steps: files=14 range=('2018-09-19', '2018-10-02')
+fitbit sleep: files=13 range=('2018-09-20', '2018-10-02')
+libre: header_skip=1 rows=2 range=2018-09-19 15:10:00 -> 2018-09-19 15:10:00 | file range=('2018-09-19', '2018-09-19')
+  record types: {4: 1, 5: 1}
+  IDs repeated: 1 | rows out of time order: 0
+medtronic_insulin_pump: HUPA0009P_medtronic_insulin_pump_&_sensor_2018-09-19_2018-10-03.csv
+  columns: ['Last Name', 'First Name', 'Patient ID', 'Start Date', 'End Date', 'Unnamed: 5', 'Device', 'Paradigm Veo - 754', 'OneTouch Ultra 2', 'Unnamed: 9', 'Unnamed: 10', 'Unnamed: 11', 'Unnamed: 12', 'Unnamed: 13', 'Unnamed: 14', 'Unnamed: 15', 'Unnamed: 16', 'Unnamed: 17', 'Unnamed: 18', 'Unnamed: 19', 'Unnamed: 20', 'Unnamed: 21', 'Unnamed: 22', 'Unnamed: 23', 'Unnamed: 24', 'Unnamed: 25', 'Unnamed: 26', 'Unnamed: 27', 'Unnamed: 28', 'Unnamed: 29', 'Unnamed: 30', 'Unnamed: 31', 'Unnamed: 32', 'Unnamed: 33', 'Unnamed: 34', 'Unnamed: 35', 'Unnamed: 36', 'Unnamed: 37', 'Unnamed: 38', 'Unnamed: 39', 'Unnamed: 40', 'Unnamed: 41', 'Unnamed: 42', 'Unnamed: 43', 'Unnamed: 44', 'Unnamed: 45', 'Unnamed: 46']
+  rows: 1822
+
+=== HUPA0010P ===
+subfolders: ['fitbit', 'free_style_sensor', 'medtronic_insulin_pump'] | pump: ['medtronic_insulin_pump']
+fitbit cals: files=14 range=('2018-11-07', '2018-11-20')
+fitbit heart: files=14 range=('2018-11-07', '2018-11-20')
+fitbit steps: files=14 range=('2018-11-07', '2018-11-20')
+fitbit sleep: files=10 range=('2018-11-08', '2018-11-18')
+libre: FAILED HUPA0010P_free_style_sensor_2018-11-07_2018-11-21.csv 'Hora'
+medtronic_insulin_pump: HUPA0010P_medtronic_insulin_pump_&_sensor_2018-11-07_2018-11-21.csv
+  columns: ['Last Name', 'First Name', 'Patient ID', 'Start Date', 'End Date', 'Unnamed: 5', 'Device', 'Paradigm Veo - 754', 'OneTouch Ultra 2', 'OneTouch Ultra 2.1', 'OneTouch Ultra 2.2', 'Unnamed: 11', 'Unnamed: 12', 'Unnamed: 13', 'Unnamed: 14', 'Unnamed: 15', 'Unnamed: 16', 'Unnamed: 17', 'Unnamed: 18', 'Unnamed: 19', 'Unnamed: 20', 'Unnamed: 21', 'Unnamed: 22', 'Unnamed: 23', 'Unnamed: 24', 'Unnamed: 25', 'Unnamed: 26', 'Unnamed: 27', 'Unnamed: 28', 'Unnamed: 29', 'Unnamed: 30', 'Unnamed: 31', 'Unnamed: 32', 'Unnamed: 33', 'Unnamed: 34', 'Unnamed: 35', 'Unnamed: 36', 'Unnamed: 37', 'Unnamed: 38', 'Unnamed: 39', 'Unnamed: 40', 'Unnamed: 41', 'Unnamed: 42', 'Unnamed: 43', 'Unnamed: 44', 'Unnamed: 45', 'Unnamed: 46']
+  rows: 808
+
+=== HUPA0011P ===
+subfolders: ['fitbit', 'free_style_sensor', 'roche_insulin_pump'] | pump: ['roche_insulin_pump']
+fitbit cals: files=14 range=('2018-11-07', '2018-11-20')
+fitbit heart: files=14 range=('2018-11-07', '2018-11-20')
+fitbit steps: files=14 range=('2018-11-07', '2018-11-20')
+fitbit sleep: files=16 range=('2018-11-08', '2018-11-20')
+libre: FAILED HUPA0011P_free_style_sensor_2018-11-07_2018-11-21.csv 'Hora'
+roche_insulin_pump: HUPA0011P_roche_insulin_pump_&_glucometer_20181102_20181129_no_insulin.csv
+  columns: ['Nombre', 'NHC', 'Fecha', 'Hora', 'Hito', 'Glucemia', 'Unidad Glucemia', 'Pre&Post', 'Hidratos de Carbono', 'Insulina 1', 'Insulina 2', 'Insulina 3', 'Tipo de Bolo', 'Unidades', 'Dosis Basal (UI/H)', 'Perfil', 'Total Bolo', 'Total Basal y Bolo', 'Eventos S.I.', 'Evento', 'Comentarios']
+  rows: 163
+  Eventos S.I.: {}
+  Tipo de Bolo: {}
+  Pre&Post non-null: 55 e.g. ['PRE', 'POST']
+  Insulina 1 non-null: 0 e.g. []
+  Insulina 2 non-null: 0 e.g. []
+  Insulina 3 non-null: 0 e.g. []
+  carbs non-null: 93 e.g. [15.0, 10.0, 20.0, 5.0, 16.0, 70.0, 30.0, 60.0]
+
+=== HUPA0014P ===
+subfolders: ['fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=14 range=('2018-11-07', '2018-11-20')
+fitbit heart: files=14 range=('2018-11-07', '2018-11-20')
+fitbit steps: files=14 range=('2018-11-07', '2018-11-20')
+fitbit sleep: files=15 range=('2018-11-09', '2018-11-20')
+libre: header_skip=1 rows=1338 range=2018-11-07 16:51:00 -> 2018-11-22 14:13:00 | file range=('2018-11-07', '2018-11-07')
+  record types: {4: 45, 5: 43, 2: 47, 0: 1132, 1: 70, 6: 1}
+  IDs repeated: 88 | rows out of time order: 65
+
+=== HUPA0015P ===
+subfolders: ['fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=14 range=('2019-03-27', '2019-04-09')
+fitbit heart: files=14 range=('2019-03-27', '2019-04-09')
+fitbit steps: files=14 range=('2019-03-27', '2019-04-09')
+fitbit sleep: files=15 range=('2019-03-28', '2019-04-09')
+libre: header_skip=1 rows=1263 range=NaT -> NaT | file range=('2019-03-27', '2019-03-27')
+  record types: {0: 1263}
+  IDs repeated: 0 | rows out of time order: 0
+
+=== HUPA0016P ===
+subfolders: ['fitbit', 'free_style_sensor', 'medtronic_insulin_pump'] | pump: ['medtronic_insulin_pump']
+fitbit cals: files=14 range=('2019-03-27', '2019-04-09')
+fitbit heart: files=14 range=('2019-03-27', '2019-04-09')
+fitbit steps: files=14 range=('2019-03-27', '2019-04-09')
+fitbit sleep: files=14 range=('2019-03-28', '2019-04-09')
+libre: header_skip=1 rows=6626 range=2016-03-30 16:31:00 -> 2019-04-10 15:34:00 | file range=('2019-03-27', '2019-03-27')
+  record types: {6: 4, 1: 514, 4: 91, 5: 68, 0: 5949}
+  IDs repeated: 1006 | rows out of time order: 852
+medtronic_insulin_pump: HUPA0016P_medtronic_insulin_pump_&_sensor_2019-03-27_2019-04-11.csv
+  columns: ['Last Name;First Name;Patient ID;Start Date;End Date;;Device;MiniMed 640G', ' MMT-1512/1712;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;']
+  rows: 3202
+
+=== HUPA0017P ===
+subfolders: ['fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=14 range=('2019-03-27', '2019-04-09')
+fitbit heart: files=14 range=('2019-03-27', '2019-04-09')
+fitbit steps: files=14 range=('2019-03-27', '2019-04-09')
+fitbit sleep: files=13 range=('2019-03-28', '2019-04-09')
+libre: FAILED HUPA0017P_free_style_sensor_2019-03-27_2019-04-11.csv 'Hora'
+
+=== HUPA0018P ===
+subfolders: ['fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=14 range=('2019-07-03', '2019-07-16')
+fitbit heart: files=14 range=('2019-07-03', '2019-07-16')
+fitbit steps: files=14 range=('2019-07-03', '2019-07-16')
+fitbit sleep: files=14 range=('2019-07-04', '2019-07-16')
+libre: FAILED HUPA0018P_free_style_sensor_2019-07-03_2019-07-17.csv 'Hora'
+
+=== HUPA0019P ===
+subfolders: ['fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=14 range=('2019-07-03', '2019-07-16')
+fitbit heart: files=14 range=('2019-07-03', '2019-07-16')
+fitbit steps: files=14 range=('2019-07-03', '2019-07-16')
+fitbit sleep: files=10 range=('2019-07-04', '2019-07-16')
+libre: FAILED HUPA0019P_free_style_sensor_2019-07-03_2019-07-17.csv 'Hora'
+
+=== HUPA0020P ===
+subfolders: ['fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=14 range=('2019-07-03', '2019-07-16')
+fitbit heart: files=14 range=('2019-07-03', '2019-07-16')
+fitbit steps: files=14 range=('2019-07-03', '2019-07-16')
+fitbit sleep: files=10 range=('2019-07-04', '2019-07-13')
+libre: FAILED HUPA0020P_free_style_sensor_2019-07-03_2019-07-17.csv 'Hora'
+
+=== HUPA0021P ===
+subfolders: ['fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=14 range=('2019-07-03', '2019-07-16')
+fitbit heart: files=14 range=('2019-07-03', '2019-07-16')
+fitbit steps: files=14 range=('2019-07-03', '2019-07-16')
+fitbit sleep: files=9 range=('2019-07-04', '2019-07-11')
+libre: FAILED HUPA0021P_free_style_sensor_2019-07-03_2019-07-17.csv 'Hora'
+
+=== HUPA0022P ===
+subfolders: ['fitbit', 'free_style_sensor', 'roche_insulin_pump'] | pump: ['roche_insulin_pump']
+fitbit cals: files=15 range=('2020-01-16', '2020-01-30')
+fitbit heart: files=15 range=('2020-01-16', '2020-01-30')
+fitbit steps: files=15 range=('2020-01-16', '2020-01-30')
+fitbit sleep: files=25 range=('2020-01-17', '2020-01-30')
+libre: FAILED HUPA0022P_free_style_sensor_2020-01-16_2020-01-31.csv 'Hora'
+roche_insulin_pump: HUPA0022P_roche_insulin_pump_&_sensor_2020-01-17_2020-02-01.csv
+  columns: ['NHC', 'Fecha', 'Hora', 'Hito', 'Glucemia', 'Unidad Glucemia', 'Pre&Post', 'Hidratos de Carbono', 'Insulina 1', 'Insulina 2', 'Insulina 3', 'Tipo de Bolo', 'Unidades', 'Dosis Basal (UI/H)', 'Perfil', 'Total Bolo', 'Total Basal y Bolo', 'Eventos S.I.', 'Evento', 'Comentarios']
+  rows: 527
+  Eventos S.I.: {'Parada': 13, 'Arranque': 13}
+  Tipo de Bolo: {}
+  Pre&Post non-null: 78 e.g. ['POST', 'PRE']
+  Insulina 1 non-null: 0 e.g. []
+  Insulina 2 non-null: 0 e.g. []
+  Insulina 3 non-null: 0 e.g. []
+  carbs non-null: 55 e.g. [60.0, 100.0, 110.0, 20.0, 120.0, 61.0, 105.0, 15.0]
+
+=== HUPA0023P ===
+subfolders: ['fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=15 range=('2020-01-16', '2020-01-30')
+fitbit heart: files=15 range=('2020-01-16', '2020-01-30')
+fitbit steps: files=15 range=('2020-01-16', '2020-01-30')
+fitbit sleep: files=14 range=('2020-01-17', '2020-01-30')
+libre: FAILED HUPA0023P_free_style_sensor_2020-01-16_2020-01-31.csv 'Hora'
+
+=== HUPA0024P ===
+subfolders: ['fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=15 range=('2020-01-16', '2020-01-30')
+fitbit heart: files=15 range=('2020-01-16', '2020-01-30')
+fitbit steps: files=15 range=('2020-01-16', '2020-01-30')
+fitbit sleep: files=18 range=('2020-01-20', '2020-01-30')
+libre: FAILED HUPA0024P_free_style_sensor_2020-01-16_2020-01-31.csv 'Hora'
+
+=== HUPA0025P ===
+subfolders: ['fitbit', 'free_style_sensor', 'roche_insulin_pump'] | pump: ['roche_insulin_pump']
+fitbit cals: files=15 range=('2020-01-16', '2020-01-30')
+fitbit heart: files=15 range=('2020-01-16', '2020-01-30')
+fitbit steps: files=15 range=('2020-01-16', '2020-01-30')
+fitbit sleep: files=14 range=('2020-01-16', '2020-01-30')
+libre: FAILED HUPA0025P_free_style_sensor_2020-01-16_2020-01-31.csv 'Hora'
+roche_insulin_pump: HUPA0025P_roche_insulin_pump_&_sensor_2020-01-17_2020-01-31.csv
+  columns: ['NHC', 'Fecha', 'Hora', 'Hito', 'Glucemia', 'Unidad Glucemia', 'Pre&Post', 'Hidratos de Carbono', 'Insulina 1', 'Insulina 2', 'Insulina 3', 'Tipo de Bolo', 'Unidades', 'Dosis Basal (UI/H)', 'Perfil', 'Total Bolo', 'Total Basal y Bolo', 'Eventos S.I.', 'Evento', 'Comentarios']
+  rows: 231
+  Eventos S.I.: {'Parada': 5, 'Arranque': 5}
+  Tipo de Bolo: {}
+  Pre&Post non-null: 0 e.g. []
+  Insulina 1 non-null: 0 e.g. []
+  Insulina 2 non-null: 0 e.g. []
+  Insulina 3 non-null: 0 e.g. []
+  carbs non-null: 0 e.g. []
+
+=== HUPA0026P ===
+subfolders: ['fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=148 range=('2020-05-16', '2020-10-11')
+fitbit heart: files=149 range=('2020-05-16', '2020-10-11')
+fitbit steps: files=149 range=('2020-05-16', '2020-10-11')
+fitbit sleep: files=156 range=('2020-05-17', '2020-10-11')
+libre: FAILED HUPA0026P_free_style_sensor_2020-05-16_2020-11-04.csv 'Hora'
+
+=== HUPA0027P ===
+subfolders: ['dexcom', 'fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=590 range=('2020-06-26', '2022-02-05')
+fitbit heart: files=590 range=('2020-06-26', '2022-02-05')
+fitbit steps: files=590 range=('2020-06-26', '2022-02-05')
+fitbit sleep: files=497 range=('2020-06-27', '2022-02-05')
+libre: FAILED HUPA0027P_free_style_sensor_2021-11-17_2022-01-22.csv 'Hora'
+libre: FAILED HUPA0027P_free_style_sensor_2020-06-26_2020-11-04.csv 'Hora'
+libre: FAILED HUPA0027P_free_style_sensor_2022-01-21.csv 'Hora'
+
+=== HUPA0028P ===
+subfolders: ['fitbit', 'free_style_sensor'] | pump: NONE
+fitbit cals: files=91 range=('2022-02-17', '2022-05-18')
+fitbit heart: files=91 range=('2022-02-17', '2022-05-18')
+fitbit steps: files=91 range=('2022-02-17', '2022-05-18')
+fitbit sleep: files=128 range=('2022-02-18', '2022-05-18')
+libre: FAILED HUPA0028P_free_style_sensor_2020-08-09_2022-04-24.csv 'Hora'
