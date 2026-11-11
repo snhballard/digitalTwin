@@ -14,6 +14,7 @@ digital-twin-t1d/
 │   └── processed/            # data we process ourselves
 ├── replayer/
 ├── twin/
+├── notebooks                 # helper scripts for data discovery
 ├── ml/
 ├── dashboard/
 └── report/
