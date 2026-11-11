@@ -1,0 +1,282 @@
+
+=== HUPA0001P ===
+  LIBRE HUPA0001P_free_style_sensor_2018-06-13_2018-06-27.csv
+    L0: 'HUPA0001P;;;;;;;;;;;;;;;;;;'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (raciones);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Gluco'
+    L2: '48745;2018/06/13 17:19;0;488;;;;;;;;;;;;;;;'
+  PUMP HUPA0001P_medtronic_insulin_pump_&_sensor_2018-06-13_2018-06-27.csv
+    L0: 'Last Name;First Name;Patient ID;Start Date;End Date;;Device;Paradigm Veo - 754;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L1: 'HUPA0001P;100222;10/05/2018 0:00;28/06/2018 23:59;;Serial Number;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L2: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L3: 'Device data shown may exceed selected date range.;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L4: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L5: '-------;Paradigm Veo - 754;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume'
+    L7: '0.00000;28/06/2018;12:38:36;;;;;;;;Normal;0.50;0.50;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+  -- table markers:
+    L5: '-------;Paradigm Veo - 754;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+    L2451: '-------;Paradigm Veo - 754;Sensor;651203;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L2452: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+
+=== HUPA0002P ===
+  LIBRE HUPA0002P_free_style_sensor_2018-06-13_2018-06-27.csv
+    L0: 'HUPA0002P;;;;;;;;;;;;;;;;;;'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (raciones);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Gluco'
+    L2: '4402;2018/06/13 17:15;0;208;;;;;;;;;;;;;;;'
+  PUMP HUPA0002P_roche_insulin_pump_glucometer_2018-06-11_2018-06-28.csv
+    L0: 'Nombre;NHC;Fecha;Hora;Hito;Glucemia;Unidad Glucemia;Pre&Post;Hidratos de Carbono;Insulina 1;Insulina 2;Insulina 3;Tipo de Bolo;Unidades;Dosis Basal (UI/H);Perfil;Total Bolo;Total Basal y Bolo;Eventos '
+    L1: 'HUPA0002P;;28/06/2018;09:31;;;;;;;;;;;0.44;1;;;Parada;;'
+    L2: 'HUPA0002P;;28/06/2018;09:22;;;;;;;;;Std;3.3;;;;;;;'
+
+=== HUPA0003P ===
+  LIBRE HUPA0003P_free_style_sensor_2018-06-13_2018-06-27.csv
+    L0: 'HUPA0003P'
+    L1: 'ID\tHora\tTipo de registro\tHistórico glucosa (mg/dL)\tGlucosa leída (mg/dL)\tInsulina de acción rápida sin valor numérico\tInsulina de acción rápida (unidades)\tAlimentos sin valor numérico\tCarbohidratos (gramos)\tInsulina de acción lenta sin valor numérico\tInsulina de acción lenta (unidades)\tNotas\tGlucosa'
+    L2: '1538\t2018/06/13 17:11\t0\t183'
+  PUMP HUPA0003P_medtronic_insulin_pump_&_sensor_2018-06-13_2018-06-27.csv
+    L0: 'Last Name;First Name;Patient ID;Start Date;End Date;;Device;Paradigm Veo - 754;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L1: 'Paciente;tres;100222;10/05/2018 0:00;28/06/2018 23:59;;Serial Number;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L2: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L3: 'Device data shown may exceed selected date range.;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L4: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L5: '-------;Paradigm Veo - 754;Pump;;-------'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume'
+    L7: '0.00000;2018/06/28;08:08:48;;;;;;;;Normal;5.80;5.80;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+  -- table markers:
+    L5: '-------;Paradigm Veo - 754;Pump;;-------'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+    L849: '-------;Paradigm Veo - 754;Sensor;;-------'
+    L850: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+
+=== HUPA0004P ===
+  LIBRE HUPA0004P_free_style_sensor_2018-07-09_2018-07-24.csv
+    L0: 'HUPA0004P'
+    L1: 'ID\tHora\tTipo de registro\tHistórico glucosa (mg/dL)\tGlucosa leída (mg/dL)\tInsulina de acción rápida sin valor numérico\tInsulina de acción rápida (unidades)\tAlimentos sin valor numérico\tCarbohidratos (gramos)\tInsulina de acción lenta sin valor numérico\tInsulina de acción lenta (unidades)\tNotas\tGlucosa'
+    L2: '1390\t2018/07/09 15:30\t0\t161'
+  PUMP HUPA0004P_roche_insulin_pump_&_sensor_2018-07-09_2018-07-24.csv
+    L0: 'NHC;Fecha;Hora;Hito;Glucemia;Unidad Glucemia;Pre&Post;Hidratos de Carbono;Insulina 1;Insulina 2;Insulina 3;Tipo de Bolo;Unidades;Dosis Basal (UI/H);Perfil;Total Bolo;Total Basal y Bolo;Eventos S.I.;Ev'
+    L1: 'HUPA0004P;26/07/2018;11:56;;;;;;;;;;;0.51;1;;;Parada;;'
+    L2: ';26/07/2018;11:00;;;;;;;;;;;0.55;1;;;;;'
+
+=== HUPA0005P ===
+  LIBRE HUPA0005P_free_style_sensor_2018-07-09_2018-07-23.csv
+    L0: 'HUPA0005P'
+    L1: 'ID\tHora\tTipo de registro\tHistórico glucosa (mg/dL)\tGlucosa leída (mg/dL)\tInsulina de acción rápida sin valor numérico\tInsulina de acción rápida (unidades)\tAlimentos sin valor numérico\tCarbohidratos (raciones)\tInsulina de acción lenta sin valor numérico\tInsulina de acción lenta (unidades)\tNotas\tGluco'
+    L2: '3252\t2018/07/09 15:42\t1\t\t230'
+  PUMP HUPA0005P_medtronic_insulin_pump_&_sensor_2018-07-09_2018-07-23.csv
+    L0: 'Last Name;First Name;Patient ID;Start Date;End Date;;Device;Paradigm Veo - 754;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L1: 'HUPA0005P;;;09/07/2018 0:00;24/07/2018 23:59;;Serial Number;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L2: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L3: 'Device data shown may exceed selected date range.;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L4: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L5: '-------;Paradigm Veo - 754;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume'
+    L7: '0;24/07/2018;12:14:31;;;;;;;;Normal;1.2;1.2;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+  -- table markers:
+    L5: '-------;Paradigm Veo - 754;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+    L1029: '-------;Paradigm Veo - 754;Sensor;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L1030: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+
+=== HUPA0006P ===
+  LIBRE HUPA0006P_free_style_sensor_2018-07-09_2018-07-23.csv
+    L0: 'HUPA0006P'
+    L1: 'ID\tHora\tTipo de registro\tHistórico glucosa (mg/dL)\tGlucosa leída (mg/dL)\tInsulina de acción rápida sin valor numérico\tInsulina de acción rápida (unidades)\tAlimentos sin valor numérico\tCarbohidratos (raciones)\tInsulina de acción lenta sin valor numérico\tInsulina de acción lenta (unidades)\tNotas\tGluco'
+    L2: '2081\t2018/07/09 15:48\t1\t\t109'
+  PUMP HUPA0006P_medtronic_insulin_pump_&_sensor_2018-07-09_2018-07-23.csv
+    L0: 'Last Name;First Name;Patient ID;Start Date;End Date;;Device;MiniMed 640G. MMT-1512/1712;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L1: 'HUPA0006P;;;09/07/2018 0:00;18/07/2018 23:59;;Serial Number;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L2: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L3: 'Device data shown may exceed selected date range.;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L4: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L5: '-------;Paradigm Veo - 754;Pump;651203;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume'
+    L7: '0;18/07/2018;10:59:47;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;TEMPORARY;;;;'
+  -- table markers:
+    L5: '-------;Paradigm Veo - 754;Pump;651203;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+    L1823: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+
+=== HUPA0007P ===
+  LIBRE HUPA0007P_absys_free_style_sensor_2018-09-19_2018-10-03.csv
+    L0: 'HUPA0007P'
+    L1: 'ID\tHora\tTipo de registro\tHistórico glucosa (mg/dL)\tGlucosa leída (mg/dL)\tInsulina de acción rápida sin valor numérico\tInsulina de acción rápida (unidades)\tAlimentos sin valor numérico\tCarbohidratos (raciones)\tInsulina de acción lenta sin valor numérico\tInsulina de acción lenta (unidades)\tNotas\tGluco'
+    L2: '2935\t2018/09/12 20:36\t6\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t2018/09/12 20:33\t2018/09/12 20:36'
+  PUMP HUPA0007P_medtronic_insulin_pump_&_sensor_2018-09-19_2018-10-03.csv
+    L0: 'Last Name;First Name;Patient ID;Start Date;End Date;;Device;Paradigm Veo - 754;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L1: ';;;19/09/2018 0:00;04/10/2018 23:59;;Serial Number;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L2: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L3: 'Device data shown may exceed selected date range.;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L4: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L5: '-------;Paradigm Veo - 754;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume'
+    L7: '0;04/10/2018;13:00:00;;;;0.8;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+  -- table markers:
+    L5: '-------;Paradigm Veo - 754;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+
+=== HUPA0009P ===
+  LIBRE HUPA0009P_free_style_sensor_2018-09-19_2018-10-03_EMPTY.csv
+    L0: 'HUPA0009P está vacío, Este fichero es para evitar errores en el preprocesado'
+    L1: 'ID\tHora\tTipo de registro\tHistórico glucosa (mg/dL)\tGlucosa leída (mg/dL)\tInsulina de acción rápida sin valor numérico\tInsulina de acción rápida (unidades)\tAlimentos sin valor numérico\tCarbohidratos (gramos)\tInsulina de acción lenta sin valor numérico\tInsulina de acción lenta (unidades)\tNotas\tGlucosa'
+    L2: '40242\t2018/09/19 15:10\t4\t\t\t0'
+  PUMP HUPA0009P_medtronic_insulin_pump_&_sensor_2018-09-19_2018-10-03.csv
+    L0: 'Last Name;First Name;Patient ID;Start Date;End Date;;Device;Paradigm Veo - 754;OneTouch Ultra 2;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L1: ';;;19/09/2018 0:00;04/10/2018 23:59;;Serial Number;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L2: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L3: 'Device data shown may exceed selected date range.;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L4: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L5: '-------;Paradigm Veo - 754;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume'
+    L7: '0;04/10/2018;12:00:00;;;;1.3;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+  -- table markers:
+    L5: '-------;Paradigm Veo - 754;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+
+=== HUPA0010P ===
+  LIBRE HUPA0010P_free_style_sensor_2018-11-07_2018-11-21.csv
+    L0: 'HUPA0010P;;;;;;;;;;;;;;;;;;;'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (raciones);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Gluco'
+    L2: '4747;2018/11/07 15:20;6;;;;;;;;;;;;;;;7/11/18 16:18;7/11/18 15:20'
+  PUMP HUPA0010P_medtronic_insulin_pump_&_sensor_2018-11-07_2018-11-21.csv
+    L0: 'Last Name;First Name;Patient ID;Start Date;End Date;;Device;Paradigm Veo - 754;OneTouch Ultra 2;OneTouch Ultra 2;OneTouch Ultra 2;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L1: 'HUPA0010P;0;0;7/11/18 0:00;21/11/18 23:59;;Serial Number;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L2: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L3: 'Device data shown may exceed selected date range.;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L4: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L5: '-------;Paradigm Veo - 754;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume'
+    L7: '32;21/11/18;22:48:16;;;;;;;;Normal;1.4;1.4;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+  -- table markers:
+    L5: '-------;Paradigm Veo - 754;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+
+=== HUPA0011P ===
+  LIBRE HUPA0011P_free_style_sensor_2018-11-07_2018-11-21.csv
+    L0: 'HUPA0011P'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (raciones);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Gluco'
+    L2: '37702;2016/05/25 11:57;0;53;;;;;;;;;;;;;;;'
+  PUMP HUPA0011P_roche_insulin_pump_&_glucometer_20181102_20181129_no_insulin.csv
+    L0: 'Nombre;NHC;Fecha;Hora;Hito;Glucemia;Unidad Glucemia;Pre&Post;Hidratos de Carbono;Insulina 1;Insulina 2;Insulina 3;Tipo de Bolo;Unidades;Dosis Basal (UI/H);Perfil;Total Bolo;Total Basal y Bolo;Eventos '
+    L1: 'HUPA0011P;;29/11/2018;10:24;Despues Desayuno;;;;15;;;;;;;;;;;;'
+    L2: 'HUPA0011P;;29/11/2018;09:34;Despues Desayuno;139;mg/dL;PRE;;;;;;;;;;;;;'
+
+=== HUPA0014P ===
+  LIBRE HUPA0014P_free_style_sensor_2018-11-07_2018-11-21.csv
+    L0: 'HUPA0014P'
+    L1: 'ID\tHora\tTipo de registro\tHistórico glucosa (mg/dL)\tGlucosa leída (mg/dL)\tInsulina de acción rápida sin valor numérico\tInsulina de acción rápida (unidades)\tAlimentos sin valor numérico\tCarbohidratos (raciones)\tInsulina de acción lenta sin valor numérico\tInsulina de acción lenta (unidades)\tNotas\tGluco'
+    L2: '47833\t2018/11/07 16:51\t4\t\t\t\t10,0\t\t\t\t\t\t\t\t8,0\t2,0\t0,0'
+
+=== HUPA0015P ===
+  LIBRE HUPA0015P_free_style_sensor_2019-03-27_2019-04-11.csv
+    L0: 'HUPA0015P'
+    L1: 'ID\tHora\tTipo de registro\tHistórico glucosa (mg/dL)\tGlucosa leída (mg/dL)\tInsulina de acción rápida sin valor numérico\tInsulina de acción rápida (unidades)\tAlimentos sin valor numérico\tCarbohidratos (raciones)\tInsulina de acción lenta sin valor numérico\tInsulina de acción lenta (unidades)\tNotas\tGluco'
+    L2: '1\t27/3/19 16:22\t0\t60'
+
+=== HUPA0016P ===
+  LIBRE HUPA0016P_free_style_sensor_2019-03-27_2019-04-11.csv
+    L0: 'HUPA0016P'
+    L1: 'ID\tHora\tTipo de registro\tHistórico glucosa (mg/dL)\tGlucosa leída (mg/dL)\tInsulina de acción rápida sin valor numérico\tInsulina de acción rápida (unidades)\tAlimentos sin valor numérico\tCarbohidratos (raciones)\tInsulina de acción lenta sin valor numérico\tInsulina de acción lenta (unidades)\tNotas\tGluco'
+    L2: '11781\t2019/03/27 15:19\t6\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t2019/03/27 16:07\t2019/03/27 15:19'
+  PUMP HUPA0016P_medtronic_insulin_pump_&_sensor_2019-03-27_2019-04-11.csv
+    L0: 'Last Name;First Name;Patient ID;Start Date;End Date;;Device;MiniMed 640G, MMT-1512/1712;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L1: ';;174493;27/03/2019 0:00;12/04/2019 23:59;;Serial Number;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L2: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L3: 'Device data shown may exceed selected date range.;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L4: ' ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L5: '-------;MiniMed 640G MMT-1512/1712;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume'
+    L7: '366;12/04/2019;8:54:43;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;TEMPORARY;;;;'
+  -- table markers:
+    L5: '-------;MiniMed 640G MMT-1512/1712;Pump;;------- ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;'
+    L6: 'Index;Date;Time;New Device Time;BG Reading (mg/dL);Linked BG Meter ID;Basal Rate (U/h);Temp Basal Amount;Temp Basal Type;Temp Basal Duration (h:mm:ss);Bolus Type;Bolus Volume Selected (U);Bolus Volume Delivered (U);Bolus'
+
+=== HUPA0017P ===
+  LIBRE HUPA0017P_free_style_sensor_2019-03-27_2019-04-11.csv
+    L0: 'HUPA0017P;;;;;;;;;;;;;;;;;;'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (raciones);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Gluco'
+    L2: '1.61E+19;2019/03/27 16:05;0;99;;;;;;;;;;;;;;;'
+
+=== HUPA0018P ===
+  LIBRE HUPA0018P_free_style_sensor_2019-07-03_2019-07-17.csv
+    L0: 'HUPA0018P;;;;;;;;;;;;;;;;;;'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (raciones);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Gluco'
+    L2: '6758;3/7/19 11:15;0;108;;;;;;;;;;;;;;;'
+
+=== HUPA0019P ===
+  LIBRE HUPA0019P_free_style_sensor_2019-07-03_2019-07-17.csv
+    L0: 'HUPA0019P;;;;;;;;;;;;;;;;;;'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (raciones);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Gluco'
+    L2: '58193;3/7/19 10:22;0;170;;;;;;;;;;;;;;;'
+
+=== HUPA0020P ===
+  LIBRE HUPA0020P_free_style_sensor_2019-07-03_2019-07-17.csv
+    L0: 'HUPA0020P;;;;;;;;;;;;;;;;;;'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (raciones);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Gluco'
+    L2: '1,6143E+19;3/7/19 10:02;0;287;;;;;;;;;;;;;;;'
+
+=== HUPA0021P ===
+  LIBRE HUPA0021P_free_style_sensor_2019-07-03_2019-07-17.csv
+    L0: 'HUPA0021P;Humalog junior;Lantus 6ud por la mañana;;;;;;;;;;;;;;;;'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (raciones);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Gluco'
+    L2: '1.61E+19;2019/07/03 10:45;0;98;;;;;;;;;;;;;;;'
+
+=== HUPA0022P ===
+  LIBRE HUPA0022P_free_style_sensor_2020-01-16_2020-01-31.csv
+    L0: 'HUPA0022P;;;;;;;;;;;;;;;;;;'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (gramos);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Glucosa'
+    L2: '1,6143E+19;17/1/20 10:04;0;121;;;;;;;;;;;;;;;'
+  PUMP HUPA0022P_roche_insulin_pump_&_sensor_2020-01-17_2020-02-01.csv
+    L0: 'NHC;Fecha;Hora;Hito;Glucemia;Unidad Glucemia;Pre&Post;Hidratos de Carbono;Insulina 1;Insulina 2;Insulina 3;Tipo de Bolo;Unidades;Dosis Basal (UI/H);Perfil;Total Bolo;Total Basal y Bolo;Eventos S.I.;Ev'
+    L1: 'HUPA0022P;17/01/2020;0:00;;;;;;;;;;;1.6;1;;;;;'
+    L2: ';17/01/2020;0:36;;179;mg/dL;POST;;;;;;;;1;;;;;'
+
+=== HUPA0023P ===
+  LIBRE HUPA0023P_free_style_sensor_2020-01-16_2020-01-31.csv
+    L0: 'HUPA0023P;;;;;;;;;;;;;;;;;;'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (raciones);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Gluco'
+    L2: '1,6143E+19;16/1/20 15:34;0;122;;;;;;;;;;;;;;;'
+
+=== HUPA0024P ===
+  LIBRE HUPA0024P_free_style_sensor_2020-01-16_2020-01-31.csv
+    L0: 'HUPA0024P;;;;;;;;;;;;;;;;;;'
+    L1: 'ID;Hora;Tipo de registro;Histórico glucosa (mg/dL);Glucosa leída (mg/dL);Insulina de acción rápida sin valor numérico;Insulina de acción rápida (unidades);Alimentos sin valor numérico;Carbohidratos (gramos);Insulina de acción lenta sin valor numérico;Insulina de acción lenta (unidades);Notas;Glucosa'
+    L2: '44389;16/1/20 12:39;6;;;;;;;;;;;;;;;15/1/20 12:39;'
+
+=== HUPA0025P ===
+  LIBRE HUPA0025P_free_style_sensor_2020-01-16_2020-01-31.csv
+    L0: 'Informe del paciente HUPA0025P;Generado el;20-06-2020 10:07 UTC;Generado por;UCM;;;;;;;;;;;;;;'
+    L1: 'HUPA0025P;;;;;;;;;;;;;;;;;;'
+    L2: 'Dispositivo;Número de serial;Sello de tiempo del dispositivo;Tipo de registro;Historial de glucosa mg/dL;Escaneo de glucosa mg/dL;Insulina de acción rápida no numérica;Insulina de acción rápida (unidades);Alimento no numérico;Carbohidratos (gramos);Carbohidratos (porciones);Insulina de acción larga '
+  PUMP HUPA0025P_roche_insulin_pump_&_sensor_2020-01-17_2020-01-31.csv
+    L0: 'NHC;Fecha;Hora;Hito;Glucemia;Unidad Glucemia;Pre&Post;Hidratos de Carbono;Insulina 1;Insulina 2;Insulina 3;Tipo de Bolo;Unidades;Dosis Basal (UI/H);Perfil;Total Bolo;Total Basal y Bolo;Eventos S.I.;Ev'
+    L1: 'HUPA0025P;17/01/2020;1:06;;;;;;;;;;;;1;;;;;'
+    L2: ';17/01/2020;2:35;;;;;;;;;;1.3;;1;;;;;'
+
+=== HUPA0026P ===
+  LIBRE HUPA0026P_free_style_sensor_2020-05-16_2020-11-04.csv
+    L0: 'Informe del paciente HUPA0026P;Generado el;05-11-2020 00:45 UTC;Generado por;UCM;;;;;;;;;;;;;;'
+    L1: 'HUPA0026P;;;;;;;;;;;;;;;;;;'
+    L2: 'Dispositivo;Número de serial;Sello de tiempo del dispositivo;Tipo de registro;Historial de glucosa mg/dL;Escaneo de glucosa mg/dL;Insulina de acción rápida no numérica;Insulina de acción rápida (unidades);Alimento no numérico;Carbohidratos (gramos);Carbohidratos (porciones);Insulina de acción larga '
+
+=== HUPA0027P ===
+  LIBRE HUPA0027P_free_style_sensor_2020-06-26_2020-11-04.csv
+    L0: 'Informe del paciente HUPA0027P;Generado el;05-11-2020 00:43 UTC;Generado por;UCM;;;;;;;;;;;;;;'
+    L1: 'HUPA0027P;;;;;;;;;;;;;;;;;;'
+    L2: 'Dispositivo;Número de serial;Sello de tiempo del dispositivo;Tipo de registro;Historial de glucosa mg/dL;Escaneo de glucosa mg/dL;Insulina de acción rápida no numérica;Insulina de acción rápida (unidades);Alimento no numérico;Carbohidratos (gramos);Carbohidratos (porciones);Insulina de acción larga '
+  LIBRE HUPA0027P_free_style_sensor_2021-11-17_2022-01-22.csv
+    L0: 'Informe del paciente HUPA0027P,Generado el,25-03-2022 09:05 UTC,Generado por,UCM'
+    L1: 'HUPA0027P;'
+    L2: 'Dispositivo,Número de serial,Sello de tiempo del dispositivo,Tipo de registro,Historial de glucosa mg/dL,Escaneo de glucosa mg/dL,Insulina de acción rápida no numérica,Insulina de acción rápida (unidades),Alimento no numérico,Carbohidratos (gramos),Carbohidratos (porciones),Insulina de acción larga '
+  LIBRE HUPA0027P_free_style_sensor_2022-01-21.csv
+    L0: 'Informe del paciente HUPA0027P,Generado el,10-03-2022 09:26 UTC,Generado por,UCM'
+    L1: 'HUPA0027P;'
+    L2: 'Dispositivo,Número de serial,Sello de tiempo del dispositivo,Tipo de registro,Historial de glucosa mg/dL,Escaneo de glucosa mg/dL,Insulina de acción rápida no numérica,Insulina de acción rápida (unidades),Alimento no numérico,Carbohidratos (gramos),Carbohidratos (porciones),Insulina de acción larga '
+  DEXCOM folder: ['HUPA0027P_dexcom_2023-01-23_092241.csv']
+
+=== HUPA0028P ===
+  LIBRE HUPA0028P_free_style_sensor_2020-08-09_2022-04-24.csv
+    L0: 'Informe del paciente HUPA0028P,Generado el,24-04-2022 18:29 UTC,Generado por,UCM'
+    L1: 'HUPA0028P,'
+    L2: 'Dispositivo,Número de serial,Sello de tiempo del dispositivo,Tipo de registro,Historial de glucosa mg/dL,Escaneo de glucosa mg/dL,Insulina de acción rápida no numérica,Insulina de acción rápida (unidades),Alimento no numérico,Carbohidratos (gramos),Carbohidratos (porciones),Insulina de acción larga '
