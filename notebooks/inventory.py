@@ -9,6 +9,11 @@ from pathlib import Path
 
 import pandas as pd
 
+from libre import read_libre
+from medtronic import read_medtronic
+from roche import read_roche
+from dexcom import read_dexcom
+
 # Usage: python notebooks/inventory.py [path/to/data/raw]
 # Default: data/raw relative to the repo root (the parent of this script's folder).
 RAW = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "data" / "raw"
@@ -18,20 +23,62 @@ print(f"Scanning {RAW.resolve()}", flush=True)
 
 
 def date_range_from_names(files):
-    dates = sorted(
-        m.group(0) for f in files if (m := re.search(r"\d{4}-\d{2}-\d{2}", f.name))
-    )
+    dates = sorted(d for f in files for d in re.findall(r"\d{4}-\d{2}-\d{2}", f.name))
     return (dates[0], dates[-1], len(set(dates))) if dates else (None, None, 0)
 
 
-def read_libre(path):
-    # The first line may be a patient label rather than the header
-    with open(path, encoding="utf-8-sig", errors="replace") as fh:
-        first = fh.readline()
-    skip = 0 if "Hora" in first else 1
-    df = pd.read_csv(path, sep="\t", skiprows=skip, decimal=",",
-                     encoding="utf-8-sig", encoding_errors="replace")
-    return df, skip
+def summarize_medtronic(path):
+    df, info = read_medtronic(path)
+    t = df["timestamp"]
+    print(f"  devices={info['devices']} export window={info['export_start']} -> {info['export_end']}")
+    print(f"  sections={info['sections']} rows={len(df)} unparsed timestamps={int(t.isna().sum())}")
+    print(f"  data range={t.min()} -> {t.max()} | rows newer than previous row: "
+          f"{int((t.diff() > pd.Timedelta(0)).sum())} | duplicate rows (ignoring index): "
+          f"{int(df.drop(columns='index').duplicated().sum())}")
+    bolus = df[df["bolus_type"].notna()]
+    print(f"  bolus rows={len(bolus)} delivered={int(bolus['bolus_volume_delivered'].notna().sum())} "
+          f"types={dict(Counter(bolus['bolus_type']))}")
+    print(f"  basal rate rows={int(df['basal_rate'].notna().sum())} temp basal="
+          f"{int(df['temp_basal_amount'].notna().sum())} | suspend events="
+          f"{dict(Counter(df['suspend'].dropna()))}")
+    print(f"  bg readings={int(df['bg_reading'].notna().sum())} carb inputs (exchanges, >0)="
+          f"{int((df['bwz_carb_input'] > 0).sum())} alarms={int(df['alarm'].notna().sum())}")
+    sg = df.loc[df["sensor_glucose"].notna(), "timestamp"].sort_values()
+    if len(sg):
+        print(f"  sensor glucose={len(sg)} {sg.min()} -> {sg.max()} "
+              f"median step={sg.diff().median()}")
+
+
+def summarize_roche(path):
+    df = read_roche(path)
+    t = df["timestamp"].dropna()
+    order = "newest first" if (t.diff() < pd.Timedelta(0)).mean() > 0.5 else "oldest first"
+    print(f"  columns={list(df.columns)}")
+    print(f"  rows={len(df)} date-only rows={int(df['timestamp'].isna().sum())} "
+          f"range={t.min()} -> {t.max()} order={order} | "
+          f"duplicate rows: {int(df.duplicated().sum())}")
+    print(f"  bg readings={int(df['bg_reading'].notna().sum())} carbs={int(df['carbs_g'].notna().sum())} "
+          f"e.g. {df['carbs_g'].dropna().unique()[:8].tolist()} | meal_relation="
+          f"{dict(Counter(df['meal_relation'].dropna()))}")
+    print(f"  boluses={int(df['bolus_units'].notna().sum())} types={dict(Counter(df['bolus_type'].dropna()))} "
+          f"| basal rows={int(df['basal_rate'].notna().sum())} "
+          f"temp basal rows={int(df['temp_basal_percent'].notna().sum())}")
+    events = df["pump_event"][df["temp_basal_percent"].isna()].dropna()
+    print(f"  pump events={dict(Counter(events))}")
+    print(f"  insulin_1-3 non-null={[int(df[c].notna().sum()) for c in ('insulin_1', 'insulin_2', 'insulin_3')]}")
+
+
+def summarize_dexcom(path):
+    df = read_dexcom(path)
+    egv = df[df["event_type"] == "egv"]
+    print(f"  rows={len(df)} events={dict(Counter(df['event_type']))}")
+    print(f"  glucose={int(egv['glucose'].notna().sum())} out-of-range flags="
+          f"{dict(Counter(egv['glucose_flag'].dropna()))} range={egv['timestamp'].min()} -> "
+          f"{egv['timestamp'].max()} median step={egv['timestamp'].diff().median()} | "
+          f"duplicate timestamps={int(egv['timestamp'].duplicated().sum())}")
+    ins = df[df["event_type"] == "insulin"]
+    print(f"  insulin by subtype={dict(Counter(ins['event_subtype']))} "
+          f"carbs e.g. {df.loc[df['event_type'] == 'carbs', 'carbs'].unique()[:10].tolist()}")
 
 
 for pdir in sorted(RAW.glob("HUPA*P")):
@@ -48,13 +95,21 @@ for pdir in sorted(RAW.glob("HUPA*P")):
 
     for libre in (pdir / "free_style_sensor").glob("*.csv"):
         try:
-            df, skip = read_libre(libre)
-            t = pd.to_datetime(df["Hora"], format="%Y/%m/%d %H:%M", errors="coerce")
-            print(f"libre: header_skip={skip} rows={len(df)} "
-                  f"range={t.min()} -> {t.max()} | file range={date_range_from_names([libre])[:2]}")
-            print("  record types:", dict(Counter(df["Tipo de registro"])))
-            print("  IDs repeated:", int(df["ID"].duplicated().sum()),
-                  "| rows out of time order:", int((t.diff() < pd.Timedelta(0)).sum()))
+            df, info = read_libre(libre)
+            t = df["timestamp"]
+            print(f"libre: {libre.name}")
+            print(f"  schema={info['schema']} sep={info['sep']!r} header_line={info['header_line']} "
+                  f"rows={len(df)} unparsed timestamps={int(t.isna().sum())}")
+            print(f"  range={t.min()} -> {t.max()} | file range={date_range_from_names([libre])[:2]}")
+            print("  record types:", {int(k): v for k, v in
+                                      sorted(Counter(df["record_type"].dropna()).items())})
+            ids = (f"IDs repeated: {int(df['record_id'].duplicated().sum())} | "
+                   if "record_id" in df else "")
+            print(f"  {ids}rows out of time order: {int((t.diff() < pd.Timedelta(0)).sum())} | "
+                  f"duplicate rows: {int(df.duplicated().sum())}")
+            print("  non-null:", {c: int(df[c].notna().sum()) for c in
+                                  ("glucose_historic", "glucose_scan", "rapid_insulin",
+                                   "long_insulin", "carbs_g", "carbs_servings") if c in df})
         except Exception as e:
             print("libre: FAILED", libre.name, e)
 
@@ -62,21 +117,13 @@ for pdir in sorted(RAW.glob("HUPA*P")):
         for f in (pdir / sub).glob("*.csv"):
             print(f"{sub}: {f.name}")
             try:
-                sep = ";" if "roche" in sub else None
-                df = pd.read_csv(f, sep=sep, engine="python", encoding="utf-8-sig",
-                                 encoding_errors="replace")
-                print("  columns:", list(df.columns))
-                print("  rows:", len(df))
-                if "Eventos S.I." in df:
-                    print("  Eventos S.I.:", dict(Counter(df["Eventos S.I."].dropna())))
-                if "Tipo de Bolo" in df:
-                    print("  Tipo de Bolo:", dict(Counter(df["Tipo de Bolo"].dropna())))
-                for col in ("Pre&Post", "Insulina 1", "Insulina 2", "Insulina 3"):
-                    if col in df:
-                        print(f"  {col} non-null:", int(df[col].notna().sum()),
-                              "e.g.", list(df[col].dropna().unique()[:3]))
-                if "Hidratos de Carbono" in df:
-                    print("  carbs non-null:", int(df["Hidratos de Carbono"].notna().sum()),
-                          "e.g.", list(df["Hidratos de Carbono"].dropna().unique()[:8]))
+                (summarize_medtronic if "medtronic" in sub else summarize_roche)(f)
             except Exception as e:
                 print("  FAILED:", e)
+
+    for f in sorted((pdir / "dexcom").glob("*.csv")):
+        print(f"dexcom: {f.name}")
+        try:
+            summarize_dexcom(f)
+        except Exception as e:
+            print("  FAILED:", e)
