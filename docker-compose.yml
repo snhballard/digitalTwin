@@ -6,6 +6,15 @@ services:
     volumes:
       - ./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
 
+  # Subscribes to the sensor topics and publishes the patient state. Start it before the replayer.
+  twin:
+    build:
+      context: .
+      dockerfile: twin/Dockerfile
+    depends_on:
+      - broker
+    restart: unless-stopped
+
   # Not started by `docker compose up`. Run it on demand, with the patient and options as arguments:
   #   docker compose run --rm replayer HUPA0004P --speed 3600
   replayer:
@@ -15,5 +24,6 @@ services:
     profiles: ["replay"]
     depends_on:
       - broker
+      - twin
     volumes:
       - ./data/processed/events:/data/events:ro
