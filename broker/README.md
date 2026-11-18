@@ -1,0 +1,196 @@
+# Message broker: topics and messages
+
+This is the agreed contract between the replayer (publisher), the twin, the ML component
+and the dashboard (subscribers). **Do not invent other topic names or payload fields.** If
+something is missing, change this file in a pull request first.
+
+The broker is Eclipse Mosquitto 2 (`docker compose up -d broker`, port 1883, config in
+`broker/mosquitto.conf`). It is anonymous and unencrypted, which is acceptable for a local
+demo and is listed as a limitation in the report.
+
+## Why a broker
+
+The replayer plays the role of the real devices (Libre, pump, Fitbit). The twin must receive
+their readings over a network and know nothing about the files they came from. This keeps
+the replayer and its consumers fully decoupled (Step 2), lets the twin, ML and dashboard
+subscribe to the same stream independently (Steps 3-5), and lets each component run as its
+own container (Step 6).
+
+## Topic design
+
+```
+hupa/<patient>/<signal>        raw sensor readings, published by the replayer
+twin/<patient>/state           derived state, published by the twin
+```
+
+- `<patient>` is the folder name, e.g. `HUPA0004P`.
+- `<signal>` is exactly the `signal` value from the event table written by
+  `notebooks/loader.py` (the same names as in `twin/state.py`). Nothing is renamed.
+- **One topic per signal per patient, one message per reading.** This meets the Step 2
+  requirement that every sensor has its own stream with no aggregation.
+- Names are lower case with underscores, no spaces, no leading slash.
+
+Reserved for later (not yet defined, do not use for anything else):
+`twin/<patient>/forecast` and `twin/<patient>/alert` for the ML results, and `replay/...`
+for replay control and status.
+
+Useful subscriptions: `hupa/#` (everything), `hupa/HUPA0004P/#` (one patient),
+`hupa/+/glucose` (glucose of all patients), `twin/+/state` (all twin states).
+
+### Signals and their cadence
+
+Step 2 requires documenting whether each sensor is periodic or event-based.
+
+| `signal` | Meaning | Unit | Type | Native cadence |
+|---|---|---|---|---|
+| `glucose` | Libre historic glucose | mg/dL | periodic | 15 min, but delayed (see `available_at`) |
+| `glucose_scan` | Libre glucose from a manual scan | mg/dL | event | when the patient scans |
+| `glucose_alt` | Second CGM (Medtronic sensor or Dexcom). Never merged with `glucose` | mg/dL | periodic | 5 min (median step in `data/inventory.txt` for both devices) |
+| `fingerstick` | Strip / glucometer reading | mg/dL | event | when taken |
+| `bolus` | Insulin bolus delivered | U | event | when delivered |
+| `long_insulin` | Long-acting insulin dose | U | event | when logged |
+| `carbs` | Carbohydrates eaten (non-zero entries only) | g | event | when logged |
+| `basal_rate` | Basal rate now in force | U/h | event | on each rate change |
+| `temp_basal` | Temporary basal, in percent of scheduled (100 = back to normal) | % | event | on start / end |
+| `pump_suspend` | Pump stopped | none | event | when it happens |
+| `pump_resume` | Pump restarted | none | event | when it happens |
+| `note` | Free-text note | none | event | when written |
+| `heart_rate` | Fitbit heart rate | bpm | periodic, irregular spacing | about 1-5 s |
+| `steps` | Fitbit steps | steps/min | periodic | 1 min |
+| `calories` | Fitbit energy | kcal/min | periodic | 1 min |
+| `sleep` | Fitbit sleep stage segment | s (duration) | event | per segment |
+
+### Which patient has which signal
+
+This depends on the patient's devices (the loader chooses one source per signal per patient,
+the pump if its file records the signal, otherwise Libre). A topic simply never receives
+messages if the patient lacks that signal. Counts below come from `data/inventory.txt`.
+
+| Group | Patients | What they publish |
+|---|---|---|
+| Medtronic pump | 0001, 0003, 0005, 0006, 0007, 0009, 0010, 0016 | `bolus` (square and dual boluses carry a duration in `detail`), `carbs`, `basal_rate`, `temp_basal`, `pump_suspend`, `pump_resume`, `fingerstick` (not 0010) |
+| Roche pump | 0002, 0004, 0011, 0022, 0025 | `basal_rate`, `pump_suspend`, `pump_resume`, `fingerstick` (not 0025). `bolus` for all but 0011 (its file is glucometer only). `carbs` for all but 0025. `temp_basal` in practice only for 0004. `detail` of `bolus` is `null` for 0022 and 0025 (no bolus type recorded) |
+| No pump (pens) | 0014, 0015, 0017-0021, 0023, 0024, 0026, 0027, 0028 | Libre only. `bolus` and `carbs` where the patient logged them (not 0015 or 0018), `long_insulin` for 0017, 0019-0021, 0023, 0024, 0026-0028. No `basal_rate` |
+| All patients | all 25 | `heart_rate`, `steps`, `calories`, `sleep` |
+
+Exceptions that matter for the demo:
+
+- **HUPA0009P** has no glucose at all (its Libre file is empty), and **HUPA0010P** has only
+  scans, so `glucose` receives no messages for them. Do not use them for glucose forecasting,
+  and note that `replay.py --every glucose` would print nothing for them.
+- **`glucose_alt`** exists only for HUPA0001P (Medtronic sensor) and HUPA0027P (Dexcom). The
+  Dexcom data (2022-10 to 2023-01) comes after that patient's Libre and Fitbit data, so the
+  loader's replay window will probably cut it. Check the loader output before relying on it.
+- **`carbs` unit.** Libre exports carbs either in grams or in servings. The loader converts
+  servings at 10 g each, so `carbs` messages are always grams.
+- **HUPA0027P** covers hundreds of days and about 55% of all glucose readings. Always replay
+  it with an explicit start and end, never in full.
+
+## Message design
+
+Payload is one JSON object per message, UTF-8. It is the event-table row from the loader,
+plus `patient` and `seq`:
+
+```json
+{
+  "patient": "HUPA0004P",
+  "signal": "bolus",
+  "seq": 1042,
+  "timestamp": "2018-07-12T13:41:00",
+  "available_at": "2018-07-12T13:41:00",
+  "value": 3.3,
+  "unit": "U",
+  "source": "roche",
+  "detail": "Std"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `patient` | Patient ID. Repeats the topic so a message makes sense on its own (e.g. in a log) |
+| `signal` | Same as the last topic level |
+| `seq` | Counter per patient, starting at 1 for each replay run, in publish order. Lets a consumer detect lost or reordered messages |
+| `timestamp` | When the measurement was made (device time) |
+| `available_at` | When a live system would have received it. Equal to `timestamp` for every signal except `glucose` |
+| `value` | Number, or `null` when there is none (`pump_suspend`, `pump_resume`, `note`) |
+| `unit` | Unit string, or `null` |
+| `source` | Device it came from: `libre`, `roche`, `medtronic`, `dexcom` or `fitbit` |
+| `detail` | Extra text, or `null` |
+
+Rules:
+
+- **Timestamps** are ISO 8601 without a time zone (`2018-07-12T13:41:00`). The dataset has no
+  time zone information, so these are the device's local clock times. Do not convert them.
+- **Missing values are `null`**, because JSON has no NaN. A subscriber that feeds
+  `PatientState.update` converts `null` to `float("nan")` for `value` and to `None` for `detail`.
+- **`detail` must be passed through untouched.** `twin/state.py` reads the duration of square
+  and dual boluses from it (e.g. `"Square over 0 days 01:00:00"`, matched by `over (.+)$`).
+  For `sleep` it is `"<state> (<night|nap>)"`.
+- **Time used for decay** is `timestamp`. **"Now"** for a snapshot is `available_at`. This is
+  exactly how `replayer/replay.py` and `PatientState` already work.
+- Consumers must not assume messages arrive in `timestamp` order. They arrive in `available_at`
+  order, so a `glucose` reading can carry a `timestamp` hours older than the messages around it.
+
+Example of a delayed glucose reading (measured at 13:30, received at the scan at 14:52):
+
+```json
+{"patient": "HUPA0004P", "signal": "glucose", "seq": 1180,
+ "timestamp": "2018-07-12T13:30:00", "available_at": "2018-07-12T14:52:00",
+ "value": 143.0, "unit": "mg/dL", "source": "libre", "detail": null}
+```
+
+## Publishing rules (replayer)
+
+- **When a message is published.** A message is published at wall-clock time
+  `t0 + (T - T0) / speed`, where `T` is the message's `available_at` (or `timestamp` with
+  `--by timestamp`), `T0` is the start of the replayed period, `t0` is the wall-clock start and
+  `speed` is the configurable multiplier. Delays are computed from `t0`, not accumulated
+  sleeps, so drift does not build up. This is the Step 2 formula applied to the time at which
+  a live system would see the reading. For all signals except `glucose`, `available_at`
+  equals `timestamp`, so the formula holds literally for them.
+- **Order.** Messages are published in `(available_at, timestamp)` order, the same order
+  `replay()` uses today, and `seq` follows that order.
+- **Skipped events.** Historic glucose with no `available_at` (never reached a live system)
+  is not published. The replayer logs how many were skipped.
+- **Publish everything.** All signals are published, not only those the twin uses, so the
+  dashboard and ML can use heart rate, steps and so on.
+- **QoS 1, not retained.** QoS 1 so readings are not silently dropped, with `seq` to verify.
+  Sensor messages are not retained, because a retained reading would be delivered to a late
+  subscriber as if it were current. If throughput is a bottleneck at high speed (heart rate is
+  about one message per second per patient, so 3600x means thousands per second), measure
+  QoS 0 against QoS 1 and record the result in the report.
+- **Several patients** can be replayed at once, since the patient is part of the topic.
+
+## Twin output: `twin/<patient>/state`
+
+Published by the twin after each `glucose` message (the same default as `--every glucose`
+in `replay.py`). The payload is the dict returned by `PatientState.snapshot()`, with
+`time` in the same ISO format and `null` for missing values:
+
+```json
+{"time": "2018-07-12T14:52:00", "glucose": 143.0, "glucose_age_min": 82.0,
+ "iob": 2.41, "iob_bolus": 1.65, "iob_basal": 0.76, "iob_long": 0.0,
+ "cob": 18.5, "basal_rate": 0.85, "suspended": false, "temp_basal": null}
+```
+
+State messages **are retained**, so a dashboard that connects late immediately gets the
+latest state. ML results will be added as new fields or on the reserved topics above, once
+that design is agreed.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| One topic per patient, signal inside the payload | Breaks the "each sensor has its own topic" requirement, and consumers could not subscribe to a single signal |
+| Topic per device (`libre`, `roche`, `fitbit`) | A pump produces several unrelated signals, and the assignment asks for one topic per sensor |
+| Source in the topic (`hupa/<patient>/<source>/<signal>`) | The loader picks the source per patient, so topic names would differ between patients and wildcard subscriptions would break. `source` stays in the payload |
+| Batch several readings in one message | Not allowed: each reading is its own message |
+| Binary formats (Protobuf, Avro) | JSON can be read directly with `mosquitto_sub`, which helps debugging, and the message volume is small enough |
+| Merge raw and derived data in one namespace | `hupa/` is raw input and `twin/` is derived output, so a consumer can tell at a glance what it is reading |
+
+## Quick check
+
+```
+docker compose exec broker mosquitto_sub -t 'hupa/#' -v
+docker compose exec broker mosquitto_sub -t 'twin/+/state' -v
+```
