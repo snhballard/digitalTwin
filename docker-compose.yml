@@ -5,3 +5,15 @@ services:
       - "1883:1883"
     volumes:
       - ./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  # Not started by `docker compose up`. Run it on demand, with the patient and options as arguments:
+  #   docker compose run --rm replayer HUPA0004P --speed 3600
+  replayer:
+    build:
+      context: .
+      dockerfile: replayer/Dockerfile
+    profiles: ["replay"]
+    depends_on:
+      - broker
+    volumes:
+      - ./data/processed/events:/data/events:ro

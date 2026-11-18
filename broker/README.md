@@ -177,6 +177,18 @@ State messages **are retained**, so a dashboard that connects late immediately g
 latest state. ML results will be added as new fields or on the reserved topics above, once
 that design is agreed.
 
+### How the twin service behaves (`twin/service.py`)
+
+- It subscribes to `hupa/+/#` and keeps one `PatientState` per patient.
+- **Start it before the replayer.** Sensor messages are not retained, so anything published
+  while the twin is not subscribed is lost.
+- **`seq == 1` starts a new replay run** and resets that patient's state. Any other `seq`
+  that does not follow the previous one is logged as a gap (a lost or reordered message).
+- It publishes the state after each `glucose` message by default (`--on` or `SNAPSHOT_ON`
+  changes this, for example `glucose,glucose_scan` for patients with scans only).
+- It only reads the broker. It never reads the event files, so the replayer can be swapped
+  for any other publisher that follows this contract.
+
 ## Alternatives considered
 
 | Alternative | Why not |
