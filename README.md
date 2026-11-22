@@ -1,52 +1,170 @@
 # digitalTwin
 
-Repository for the UvA Digital Twin project, Group 11, P2 2026.
+A digital shadow of glucose in type 1 diabetes, built on the HUPA-UCM dataset.
+UvA Digital Twin Engineering, Group 11, P2 2026.
 
-# Project Structure
+## What this is
+
+Real CGM, insulin-pump and Fitbit recordings are replayed as if they were arriving live. A
+twin listens to the readings and keeps a state for each patient: latest glucose, insulin on
+board and carbs on board. The goal is to forecast glucose 30-60 minutes ahead and flag lows
+(< 70 mg/dL) and highs (> 180 mg/dL) before they happen: a warning for the patient and a
+review for the clinician. The twin only observes and predicts. It never feeds back to the pump.
+
+Data: HUPA-UCM, 25 free-living patients, about two weeks each (Hidalgo et al., 2024,
+*Data in Brief* 55, 110559, https://doi.org/10.1016/j.dib.2024.110559). Download:
+https://data.mendeley.com/datasets/3hbcscwz44/1. Put it in `data/raw/` if it is not there.
+See [`data/README.md`](data/README.md) for the file formats and the event table.
+
+## How it works
+
+```mermaid
+flowchart LR
+    raw[data/raw] -->|notebooks/loader.py| ev[data/processed/events]
+    ev -->|replayer/publisher.py| mq((Mosquitto broker))
+    mq -->|hupa/patient/signal| tw[twin/service.py]
+    tw -->|twin/patient/state| mq
+    mq -.->|planned| dash[dashboard]
+    mq -.->|planned| ml[ML forecast]
+```
+
+- **No interpolation.** Every sensor is replayed at its own native cadence (Libre glucose every
+  15 min, heart rate irregular, insulin and meals as events), as the course feedback required.
+- **`available_at`.** Each event has the time it was measured (`timestamp`) and the time a live
+  system would have received it (`available_at`). They differ for Libre historic glucose, which
+  only reaches the app when the patient scans the sensor. The replay follows `available_at`.
+- **One topic per sensor per patient, one message per reading**, over MQTT (Mosquitto). The
+  replayer and the twin only talk through the broker. The topics and the message format are
+  defined in [`broker/README.md`](broker/README.md). Read it before changing either side.
+- **Patient state** (`twin/state.py`) is built from the messages only. See "The twin state" below.
+
+## Project structure
 
 ```text
-digital-twin-t1d/
+digitalTwin/
 ├── README.md
-├── docker-compose.yml
+├── docker-compose.yml         # broker, twin, replayer (the replayer runs on demand)
+├── requirements.txt
+├── .dockerignore
+├── .gitignore
 ├── data/
-│   ├── raw/                  # untouched files from Mendeley
-│   ├── mendeley_processed/   # untouched processed files from Mendeley
-│   └── processed/            # data we process ourselves
+│   ├── README.md              # guide to the raw files and the event table
+│   ├── inventory.txt          # output of notebooks/inventory.py
+│   ├── raw/                   # untouched files from Mendeley
+│   ├── mendeley_processed/    # untouched processed files from Mendeley
+│   └── processed/events/      # one CSV per patient, made by the loader (git-ignored)
+├── notebooks/                 # loader and per-device parsers, data discovery
+│   ├── loader.py              # raw files -> event table per patient
+│   ├── libre.py  medtronic.py  roche.py  dexcom.py  fitbit.py
+│   └── inventory.py
+├── broker/
+│   ├── README.md              # topics, message format, publishing rules
+│   └── mosquitto.conf
 ├── replayer/
+│   ├── replay.py              # in-process replay (no broker), also used by the tests
+│   ├── publisher.py           # replay to the broker
+│   ├── test_publisher.py
+│   └── Dockerfile
 ├── twin/
-├── notebooks                 # helper scripts for data discovery
-├── ml/
-├── dashboard/
+│   ├── state.py               # patient state: insulin and carbs on board
+│   ├── service.py             # subscribes to the broker, publishes the state
+│   ├── test_state.py
+│   ├── test_service.py
+│   └── Dockerfile
+├── ml/                        # not started
+├── dashboard/                 # not started
 └── report/
 ```
 
-# Running
+## Quick start (Docker)
 
-Needs Python 3.10+ (tested with 3.10 + pandas 2.3 and 3.13 + pandas 3). Run from the repo root.
+You need Docker Desktop running, and Python 3.10+ for the one-off data step. Run everything
+from the repo root.
+
+**1. Build the event tables (once, about 2.5 minutes).** They are git-ignored, so a fresh clone
+does not have them.
 
 ```bash
 pip install -r requirements.txt
-```
-
-Without a ready Python environment, use `uv` instead: prefix each command below with
-`uv run --no-project --with-requirements requirements.txt`.
-
-```bash
 python notebooks/loader.py
 ```
 
-Builds one event table per patient from `data/raw/` into `data/processed/events/`
-(git-ignored, ~1.6 GB). Takes about 2.5 minutes and prints one summary per patient as it
-goes (HUPA0027P, near the end, is the slowest). See the "Replay event table" section of `data/README.md`.
+**2. Start the broker and the twin.**
 
 ```bash
-python -m replayer.replay HUPA0001P --speed 3600
+docker compose up -d --build broker twin
 ```
 
-Replays a patient as if live (events in `available_at` order; `--speed 3600` = one hour per
-second; leave it out to run as fast as possible) and prints the patient state at every glucose
-reading: latest glucose and its age, insulin on board (bolus, basal, long-acting), carbs on
-board, and the basal rate.
+**3. Watch what the twin publishes** (in a second terminal).
+
+```bash
+docker compose exec broker mosquitto_sub -t 'twin/+/state' -v
+```
+
+**4. Replay a patient** (in a third terminal). Start the twin first (step 2): sensor messages
+are not retained, so anything sent while the twin is not listening is lost.
+
+```bash
+docker compose run --rm replayer HUPA0004P --speed 3600
+```
+
+`--speed 3600` is one hour of data per second. You should see state snapshots appear in the
+terminal from step 3. To watch the raw readings instead: `mosquitto_sub -t 'hupa/#' -v`.
+
+**5. Stop everything:** `docker compose down`.
+
+### Replayer options
+
+Anything after the patient ID is passed to `replayer/publisher.py`:
+
+| Option | Meaning |
+|---|---|
+| `--speed N` | Time scale: 3600 = one hour per second, 1 = real time. Omit to publish as fast as possible |
+| `--start`, `--end` | Replay window, e.g. `--start 2018-07-10T00:00 --end 2018-07-12T00:00` |
+| `--signals a,b` | Publish only these signals (e.g. leave out `heart_rate` to cut the message rate) |
+| `--by timestamp` | Schedule by measurement time instead of `available_at` |
+| `--qos 0\|1` | MQTT delivery level (default 1) |
+| `--limit N` | Stop after N messages (smoke test) |
+| `--host`, `--port` | Broker address (env `MQTT_HOST`, `MQTT_PORT`; default `localhost:1883`) |
+
+At the end it prints how late each message was published, as evidence that the cadence was
+kept. A warning appears if the replay cannot keep up at the chosen speed.
+
+### Running without Docker
+
+The broker must still be running (`docker compose up -d broker`).
+
+```bash
+python -m twin.service                                  # the twin
+python -m replayer.publisher HUPA0004P --speed 3600     # the replayer
+python -m replayer.replay HUPA0004P --speed 3600        # in-process replay, no broker
+python -m pytest twin replayer                          # tests
+```
+
+`replayer.replay` skips the broker and feeds the state directly. It prints the same state at
+every glucose reading, which makes it the reference for checking the broker path.
+
+### If nothing happens
+
+- `FileNotFoundError ... events/HUPA0004P.csv`: the loader has not run (step 1).
+- `Cannot reach the broker` or a Docker socket error: Docker Desktop is not running.
+- Replay runs but no state appears: the twin was not running before the replay started. Check
+  `docker compose logs twin`.
+- State appears but the first values look odd: the first ~5 hours of a replay are a warm-up.
+
+## Reading the twin output
+
+`twin/<patient>/state` is published after each glucose message. It is retained, so a late
+subscriber immediately gets the latest state. Fields: `time`, `glucose`, `glucose_age_min`,
+`iob` (split into `iob_bolus`, `iob_basal`, `iob_long`), `cob`, `basal_rate`, `suspended`,
+`temp_basal`.
+
+Libre historic glucose arrives late and in batches: when the patient scans, the last hours of
+readings arrive together. The twin then publishes several snapshots with the same `time`, the
+oldest reading first, and `glucose_age_min` shrinking from one to the next. This is expected and
+shows how stale the information a live system has really is.
+
+## The twin state
 
 The state (`twin/state.py`) models every dose with the two-compartment absorption curve
 of Hovorka et al. (2004): the fraction still on board t minutes after a dose is
@@ -56,32 +174,50 @@ of Hovorka et al. (2004): the fraction still on board t minutes after a dose is
 already in `basal_rate`; suspensions deliver nothing until resumed. The first ~5 h of a replay
 are a warm-up: insulin given before the window is unknown.
 
-```bash
-python -m pytest twin
-```
-
 Validation: for 6 of the 8 Medtronic patients, the bolus insulin on board correlates
 0.97-0.99 with the pump's own `BWZ Active Insulin` at its best `tau` (40-55 min). HUPA0003P,
 0005P and 0010P correlate only 0.5-0.75 (unexplained; 0003P uses mostly dual/square boluses).
 The pump's estimate depends on its active-insulin-time setting, so this checks the
 bookkeeping, not the physiology: fit `tau` per patient on glucose forecast error.
 
-# Next steps
+The broker hop does not change the result: `twin/test_service.py` feeds the same events
+through messages and through the in-process replay and checks the snapshots are identical.
 
-1. **Pick the patient set.** Use the loader's per-patient flags. HUPA0009P has no glucose and
+## Status against the assignment
+
+| Step | Status |
+|---|---|
+| 1. Dataset | Done, approved. Described in `data/README.md` |
+| 2. Historical replay | Done. Per-signal topics on Mosquitto, configurable speed, timing reported. Periodic or event-based documented per signal in `broker/README.md` |
+| 3. Representation model | State model implemented and fed only from the broker. Still to write for the report: the entities, relations and transitions, and the alternatives considered. A replay starts from an empty state (warm-up) |
+| 4. Machine learning | Not started. Baselines and the time-based split first |
+| 5. Visualisation | Not started |
+| 6. Docker | Broker, twin and replayer run in containers. The event tables must be built first (see Quick start). Dashboard and ML to be added |
+| Report | Fidelity evidence so far: the pump comparison and the broker-equals-in-process test. Drift, limitations and division of work still to write |
+
+## Next steps
+
+1. **Dashboard** on `twin/<patient>/state`, plus the raw glucose topic for the trace. It must
+   update while the replay runs.
+2. **ML forecasting**: baselines and the time-based split offline, then run the model inside the
+   twin and publish the result on `twin/<patient>/forecast` (reserved in `broker/README.md`).
+3. **Pick the patient set.** Use the loader's per-patient flags. HUPA0009P has no glucose and
    HUPA0010P only scans: exclude them from glucose forecasting. HUPA0011P (no insulin), 0015P
    and 0018-0021P (no rapid insulin or carbs) can be used for glucose-only baselines, but not
    for models that need meals or insulin.
-2. **Fit `tau_insulin` and `tau_carbs` per patient** on the training period, by forecast error
+4. **Fit `tau_insulin` and `tau_carbs` per patient** on the training period, by forecast error
    (a grid of e.g. 30-90 min for insulin and 20-60 min for carbs is enough).
-3. **Add the glucose effect** on top of the state: the Medtronic Bolus Wizard columns give each
+5. **Add the glucose effect** on top of the state: the Medtronic Bolus Wizard columns give each
    patient's insulin sensitivity and carb ratio, a starting point for the twin's parameters.
-4. **Finish the data clean-up** listed as "not handled yet" in `data/README.md`: device clock
+6. **Packaging**: decide how other people get the event tables (build them in a container on
+   first start, or ship a small demo subset).
+7. **Timing evidence for the report**: run a long replay at a few speeds with QoS 1 and QoS 0
+   and keep the lateness summary. Heart rate is the busiest signal.
+8. **Finish the data clean-up** listed as "not handled yet" in `data/README.md`: device clock
    changes, daylight-saving switches, clock alignment between devices, and Fitbit non-wear.
-5. Look into the 3 Medtronic patients whose insulin on board does not match the pump's estimate.
-6. Build the dashboard on `replayer.replay.run(...)`, which yields a state snapshot per reading.
+9. Look into the 3 Medtronic patients whose insulin on board does not match the pump's estimate.
 
-# ML forecasting: what to pay attention to
+## ML forecasting: what to pay attention to
 
 - **Only use what was available at forecast time.** A feature at time `t` may only use events
   with `available_at <= t`, not `timestamp <= t`. Libre historic glucose arrives a median of
@@ -108,3 +244,8 @@ bookkeeping, not the physiology: fit `tau` per patient on glucose forecast error
 - **Compare against simple baselines**: "glucose stays at the last value" and a linear trend of
   the last readings. Report MAE/RMSE in mg/dL, and also how well lows (< 70 mg/dL) are caught,
   since those matter most clinically.
+
+## Documentation
+
+- [`data/README.md`](data/README.md): raw file formats and the replay event table
+- [`broker/README.md`](broker/README.md): topics, message format, publishing rules, twin behaviour
