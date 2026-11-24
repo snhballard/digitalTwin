@@ -57,6 +57,14 @@ already in `basal_rate`; suspensions deliver nothing until resumed. The first ~5
 are a warm-up: insulin given before the window is unknown.
 
 ```bash
+python -m ml.evaluate
+```
+
+Forecasts glucose 30 and 60 min ahead for the 6 Medtronic patients with Bolus Wizard settings
+and historic glucose (0001, 0003, 0005, 0006, 0007, 0016) and compares the twin with simple
+baselines. Takes about 35 s. See "Glucose forecast" below.
+
+```bash
 python -m pytest twin
 ```
 
@@ -66,16 +74,61 @@ Validation: for 6 of the 8 Medtronic patients, the bolus insulin on board correl
 The pump's estimate depends on its active-insulin-time setting, so this checks the
 bookkeeping, not the physiology: fit `tau` per patient on glucose forecast error.
 
+# Glucose forecast
+
+`twin/forecast.py` predicts glucose from the twin state: the latest known glucose, minus the
+bolus insulin absorbed between that reading and the target time times the insulin
+sensitivity (ISF), plus the carbs absorbed in that span times ISF / carb ratio. ISF and the carb
+ratio are the Medtronic Bolus Wizard settings (`isf` and `carb_ratio` events), as a median per
+hour of day from the training period. Only doses and meals known at the forecast time count;
+basal and long-acting insulin are assumed to balance the body's own glucose production.
+
+`ml/evaluate.py` makes a forecast at `t = T - h` for every real historic reading at `T`, from
+events with `available_at <= t` only. Each patient is split by time: the first 70% of days fit
+`tau_insulin` (30-90 min) and `tau_carbs` (20-60 min) by MAE, and the rest is the test set.
+The first 5 h are dropped. Output goes to `data/processed/forecast/` (per-forecast CSVs,
+`metrics.csv`, `fitted.csv`).
+
+Test results (mean over the 6 patients, each weighs the same; 137 test readings below 70):
+
+| Horizon | Model | MAE (mg/dL) | RMSE | Lows caught | Low alarms correct |
+|---|---|---|---|---|---|
+| 30 min | last value | 75.5 | 94.1 | 17% | 19% |
+| | linear trend (30 min) | 88.2 | 114.6 | 58% | 15% |
+| | twin, Hovorka taus (55/40) | 72.4 | 94.1 | 25% | 15% |
+| | twin, fitted taus | **69.4** | **87.9** | 14% | 13% |
+| 60 min | last value | 81.2 | 99.4 | 12% | 14% |
+| | linear trend (30 min) | 99.1 | 124.6 | 55% | 13% |
+| | twin, Hovorka taus (55/40) | 78.5 | 100.8 | 17% | 13% |
+| | twin, fitted taus | **74.8** | **94.2** | 7% | 12% |
+
+What this shows:
+- **The upload lag dominates the error.** Glucose is a median 60-220 min old when a forecast is
+  made, depending on how often the patient scans. With `--by timestamp` (every reading arrives
+  instantly, which no live Libre system achieves) the same models score about 20 mg/dL at 30 min
+  and 35 at 60 min.
+- **The twin's gain comes from the doses after the last reading.** Live, it beats "last value"
+  by about 6 mg/dL at both horizons, the most for HUPA0007P (72 to 57) and HUPA0003P (59 to 53).
+  Without lag it does not beat "last value" (20.7 vs 20.3 at 30 min): the insulin and carb
+  effect alone is not accurate enough yet.
+- **Fitted taus vary widely** (insulin 30-70 min, carbs 20-60 min, often at the grid edge), so
+  they also absorb errors of the simplified model. With 5-10 training days per patient they are
+  noisy.
+- **No model catches lows reliably.** The trend baseline flags the most, but most of its alarms
+  are false.
+
 # Next steps
 
 1. **Pick the patient set.** Use the loader's per-patient flags. HUPA0009P has no glucose and
    HUPA0010P only scans: exclude them from glucose forecasting. HUPA0011P (no insulin), 0015P
    and 0018-0021P (no rapid insulin or carbs) can be used for glucose-only baselines, but not
    for models that need meals or insulin.
-2. **Fit `tau_insulin` and `tau_carbs` per patient** on the training period, by forecast error
-   (a grid of e.g. 30-90 min for insulin and 20-60 min for carbs is enough).
-3. **Add the glucose effect** on top of the state: the Medtronic Bolus Wizard columns give each
-   patient's insulin sensitivity and carb ratio, a starting point for the twin's parameters.
+2. **Improve the glucose effect** (a first version is in "Glucose forecast" above). Ideas:
+   model basal relative to the patient's usual rate instead of ignoring it, fit ISF per patient
+   instead of trusting the pump settings, and estimate ISF and carb ratio for the Roche and pen
+   patients, who have no Bolus Wizard settings.
+3. **Reduce the effect of upload lag**: e.g. combine the twin with the trend of the last known
+   readings, or report results by glucose age.
 4. **Finish the data clean-up** listed as "not handled yet" in `data/README.md`: device clock
    changes, daylight-saving switches, clock alignment between devices, and Fitbit non-wear.
 5. Look into the 3 Medtronic patients whose insulin on board does not match the pump's estimate.

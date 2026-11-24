@@ -249,6 +249,7 @@ interpolation, resampling or summing. About 1.6 GB in total, mostly 1-5 s Fitbit
 | `carbs` | g | pump, else Libre | Servings and exchanges converted at 10 g |
 | `heart_rate`, `steps`, `calories`, `sleep` | bpm, steps/min, kcal/min, s | Fitbit | Sleep: one row per stage segment, `value` = duration |
 | `note` | | Libre | Free-text notes (e.g. `70%basal 45min`, `139 capilar`) |
+| `isf`, `carb_ratio` | mg/dL/U, g/U | Medtronic | Bolus Wizard settings in effect at each wizard use (insulin sensitivity; carb ratio converted from U/exchange at 10 g). Settings, not measurements: they do not count toward the replay window |
 
 Decisions:
 - **One source per signal per patient, never merged in a window**: the pump if its file
