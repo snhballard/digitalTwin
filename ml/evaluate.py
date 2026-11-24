@@ -4,16 +4,22 @@
 
 For every real Libre historic reading at time T (the target) and every horizon h, a forecast
 is made at t = T - h from the events with available_at <= t only. Nothing is interpolated:
-targets are real readings. Each patient is split by time; `tau_insulin` and `tau_carbs` are
-fitted per patient on the training targets (grid search, MAE), as are the pump settings, and
-results are reported on the later test targets. The first 5 h are dropped as warm-up.
+targets are real readings. Each patient is split by time and everything is fitted on the
+training period only; results are reported on the later test targets. The first 5 h are
+dropped as warm-up.
+
+Glucose alone cannot separate the two taus: meals and their boluses come together, so any
+pair with tau_carbs close to tau_insulin forecasts about equally well. So `tau_insulin` is
+fitted to the pump's own estimate of active bolus insulin (`active_insulin`, independent of
+glucose), falling back to the Hovorka value when it does not match (correlation < 0.9), and
+only `tau_carbs` is then fitted on glucose forecast error (MAE).
 `--by timestamp` removes the Libre upload lag, as a reference for how much it costs.
 
 Models:
 - last:    the latest known glucose stays unchanged
 - trend:   a line through the known readings of the 30 min up to the latest one
 - twin:    last + effect of bolus insulin and carbs (twin.forecast.predict), Hovorka taus
-- twin_fit: the same with taus fitted on the training period
+- twin_fit: the same with tau_insulin from the pump and tau_carbs fitted on glucose
 """
 import argparse
 import bisect
@@ -34,8 +40,9 @@ WARMUP = pd.Timedelta(hours=5)
 TREND_WINDOW = pd.Timedelta(minutes=30)
 LOW = 70
 CLIP = (40, 400)  # Libre's reporting range is 40-500; forecasts beyond 400 are not credible
-TAU_INSULIN = range(30, 91, 10)
-TAU_CARBS = range(20, 61, 10)
+TAU_INSULIN = range(10, 181, 5)
+TAU_CARBS = range(10, 121, 5)
+MIN_PUMP_CORR = 0.9
 
 
 def make_queries(events, horizons):
@@ -93,14 +100,50 @@ def mae(f, col):
     return (f[col] - f["target"]).abs().mean()
 
 
-def fit_taus(events, queries, settings, by):
-    """Grid search on the given (training) queries; returns (best Params, MAE)."""
+def fit_tau_insulin(events, until=None, taus=TAU_INSULIN):
+    """tau_insulin whose bolus insulin on board best matches the pump's `active_insulin` (RMSE).
+
+    The pump logs its estimate when the Bolus Wizard is used, before the new bolus, so only
+    earlier boluses count. Returns a dict with tau, rmse, corr, n and whether it is used:
+    with a correlation below MIN_PUMP_CORR the pump's bookkeeping does not match ours
+    (e.g. HUPA0003P, mostly dual/square boluses) and the Hovorka default is kept.
+    """
+    ev = events if until is None else events[events["timestamp"] < until]
+    ev = ev[ev["signal"].isin(["bolus", "active_insulin"])].sort_values("timestamp", kind="stable")
+    pump = ev[ev["signal"] == "active_insulin"]
+    boluses = list(ev[ev["signal"] == "bolus"].itertuples(index=False))
+    default = {"tau": Params().tau_insulin, "rmse": float("nan"), "corr": float("nan"),
+               "n": len(pump), "used": False}
+    if len(pump) < 2:
+        return default
     best = None
-    for ti, tc in itertools.product(TAU_INSULIN, TAU_CARBS):
-        p = Params(tau_insulin=ti, tau_carbs=tc)
+    for tau in taus:
+        state, i, est = PatientState(Params(tau_insulin=tau)), 0, []
+        for t in pump["timestamp"]:
+            while i < len(boluses) and boluses[i].timestamp < t:
+                b = boluses[i]
+                state.update(b.timestamp, "bolus", b.value,
+                             b.detail if isinstance(b.detail, str) else None)
+                i += 1
+            est.append(state.insulin_on_board(t)["bolus"])
+        est = pd.Series(est, index=pump.index)
+        rmse = ((est - pump["value"]) ** 2).mean() ** 0.5
+        if best is None or rmse < best["rmse"]:
+            best = {"tau": float(tau), "rmse": rmse, "corr": est.corr(pump["value"]),
+                    "n": len(pump), "used": True}
+    if not best["corr"] >= MIN_PUMP_CORR:
+        return {**default, "rmse": best["rmse"], "corr": best["corr"]}
+    return best
+
+
+def fit_tau_carbs(events, queries, settings, tau_insulin, by="available_at", taus=TAU_CARBS):
+    """tau_carbs with the lowest twin MAE on the given (training) queries; returns (tau, MAE)."""
+    best = None
+    for tc in taus:
+        p = Params(tau_insulin=tau_insulin, tau_carbs=tc)
         score = mae(forecasts(events, queries, p, settings, by), "twin")
         if best is None or score < best[1]:
-            best = (p, score)
+            best = (float(tc), score)
     return best
 
 
@@ -123,21 +166,25 @@ def metrics(f, models):
 
 
 def evaluate(patient, events_dir, horizons, train_frac, by="available_at"):
-    events = read_events(events_dir / f"{patient}.csv", STATE_SIGNALS | {"isf", "carb_ratio"})
+    events = read_events(events_dir / f"{patient}.csv",
+                         STATE_SIGNALS | {"isf", "carb_ratio", "active_insulin"})
     queries = make_queries(events, horizons)
     g = events.loc[events["signal"] == "glucose", "timestamp"]
     split = g.min() + train_frac * (g.max() - g.min())
     train, test = queries[queries["target_time"] < split], queries[queries["target_time"] >= split]
     settings = Settings.from_events(events, until=split)
 
-    params, train_mae = fit_taus(events, train, settings, by)
+    pump_fit = fit_tau_insulin(events, until=split)
+    tau_carbs, train_mae = fit_tau_carbs(events, train, settings, pump_fit["tau"], by)
+    params = Params(tau_insulin=pump_fit["tau"], tau_carbs=tau_carbs)
     f = forecasts(events, test, Params(), settings, by)
     f["twin_fit"] = forecasts(events, test, params, settings, by)["twin"].values
     f.insert(0, "patient", patient)
     m = metrics(f, ["last", "trend", "twin", "twin_fit"])
     m.insert(0, "patient", patient)
     info = {"patient": patient, "split": split, "tau_insulin": params.tau_insulin,
-            "tau_carbs": params.tau_carbs, "train_mae": train_mae,
+            "tau_insulin_from_pump": pump_fit["used"], "pump_corr": pump_fit["corr"],
+            "pump_n": pump_fit["n"], "tau_carbs": params.tau_carbs, "train_mae": train_mae,
             "isf_median": pd.Series(settings.isf).median(),
             "cr_median": pd.Series(settings.cr).median(),
             "glucose_age_median": f["glucose_age_min"].median()}
@@ -164,7 +211,9 @@ def main():
         f.to_csv(a.out_dir / f"{patient}.csv", index=False)
         all_m.append(m)
         infos.append(info)
-        print(f"{patient}: tau_insulin={info['tau_insulin']:.0f} tau_carbs={info['tau_carbs']:.0f}"
+        source = "pump" if info["tau_insulin_from_pump"] else "default"
+        print(f"{patient}: tau_insulin={info['tau_insulin']:.0f} ({source}, pump corr"
+              f" {info['pump_corr']:.2f}, n={info['pump_n']}) tau_carbs={info['tau_carbs']:.0f}"
               f" ISF~{info['isf_median']:.0f} mg/dL/U CR~{info['cr_median']:.1f} g/U,"
               f" median glucose age at forecast {info['glucose_age_median']:.0f} min", flush=True)
 

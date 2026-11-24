@@ -62,17 +62,18 @@ python -m ml.evaluate
 
 Forecasts glucose 30 and 60 min ahead for the 6 Medtronic patients with Bolus Wizard settings
 and historic glucose (0001, 0003, 0005, 0006, 0007, 0016) and compares the twin with simple
-baselines. Takes about 35 s. See "Glucose forecast" below.
+baselines. Takes about 25 s. See "Glucose forecast" below.
 
 ```bash
-python -m pytest twin
+python -m pytest twin ml
 ```
 
-Validation: for 6 of the 8 Medtronic patients, the bolus insulin on board correlates
-0.97-0.99 with the pump's own `BWZ Active Insulin` at its best `tau` (40-55 min). HUPA0003P,
-0005P and 0010P correlate only 0.5-0.75 (unexplained; 0003P uses mostly dual/square boluses).
-The pump's estimate depends on its active-insulin-time setting, so this checks the
-bookkeeping, not the physiology: fit `tau` per patient on glucose forecast error.
+Validation: for 5 of the 8 Medtronic patients, the bolus insulin on board matches the pump's
+own `BWZ Active Insulin` (the `active_insulin` signal) closely, correlation 0.95-0.99 at its
+best `tau` (40-60 min, `ml.evaluate.fit_tau_insulin`). HUPA0003P, 0005P and 0010P correlate
+only 0.6-0.7 (unexplained; 0003P uses mostly dual/square boluses). The pump's estimate follows
+its active-insulin-time setting, chosen with the patient's clinician, so this checks the
+bookkeeping and gives a clinically set `tau`, not a measured one.
 
 # Glucose forecast
 
@@ -84,9 +85,17 @@ hour of day from the training period. Only doses and meals known at the forecast
 basal and long-acting insulin are assumed to balance the body's own glucose production.
 
 `ml/evaluate.py` makes a forecast at `t = T - h` for every real historic reading at `T`, from
-events with `available_at <= t` only. Each patient is split by time: the first 70% of days fit
-`tau_insulin` (30-90 min) and `tau_carbs` (20-60 min) by MAE, and the rest is the test set.
-The first 5 h are dropped. Output goes to `data/processed/forecast/` (per-forecast CSVs,
+events with `available_at <= t` only. Each patient is split by time: everything is fitted on
+the first 70% of days, and the rest is the test set. The first 5 h are dropped.
+
+Choosing `tau`: glucose alone cannot separate `tau_insulin` from `tau_carbs`. Over a grid of
+10-180 x 10-120 min, every pair with `tau_carbs` about equal to `tau_insulin` (up to 20 min
+shorter) forecasts within ~1 mg/dL of the best, from 30/20 to 120/120: meals and their boluses
+come together, so glucose only shows whether insulin keeps up with the carbs, not how fast both
+act. Fitting both freely lands anywhere along that valley (30/20 for one patient, 150/100 for
+another). So `tau_insulin` is fitted per patient to the pump's `active_insulin` (RMSE, training
+period), keeping the Hovorka 55 min where the correlation is below 0.9 (HUPA0003P, 0005P), and
+then only `tau_carbs` (10-120 min) is fitted on glucose forecast MAE. Output goes to `data/processed/forecast/` (per-forecast CSVs,
 `metrics.csv`, `fitted.csv`).
 
 Test results (mean over the 6 patients, each weighs the same; 137 test readings below 70):
@@ -96,11 +105,11 @@ Test results (mean over the 6 patients, each weighs the same; 137 test readings 
 | 30 min | last value | 75.5 | 94.1 | 17% | 19% |
 | | linear trend (30 min) | 88.2 | 114.6 | 58% | 15% |
 | | twin, Hovorka taus (55/40) | 72.4 | 94.1 | 25% | 15% |
-| | twin, fitted taus | **69.4** | **87.9** | 14% | 13% |
+| | twin, fitted taus | **70.5** | **89.6** | 21% | 16% |
 | 60 min | last value | 81.2 | 99.4 | 12% | 14% |
 | | linear trend (30 min) | 99.1 | 124.6 | 55% | 13% |
 | | twin, Hovorka taus (55/40) | 78.5 | 100.8 | 17% | 13% |
-| | twin, fitted taus | **74.8** | **94.2** | 7% | 12% |
+| | twin, fitted taus | **76.3** | **96.2** | 13% | 14% |
 
 What this shows:
 - **The upload lag dominates the error.** Glucose is a median 60-220 min old when a forecast is
@@ -108,12 +117,13 @@ What this shows:
   instantly, which no live Libre system achieves) the same models score about 20 mg/dL at 30 min
   and 35 at 60 min.
 - **The twin's gain comes from the doses after the last reading.** Live, it beats "last value"
-  by about 6 mg/dL at both horizons, the most for HUPA0007P (72 to 57) and HUPA0003P (59 to 53).
-  Without lag it does not beat "last value" (20.7 vs 20.3 at 30 min): the insulin and carb
-  effect alone is not accurate enough yet.
-- **Fitted taus vary widely** (insulin 30-70 min, carbs 20-60 min, often at the grid edge), so
-  they also absorb errors of the simplified model. With 5-10 training days per patient they are
-  noisy.
+  by about 5 mg/dL at both horizons, the most for HUPA0007P (72 to 58) and HUPA0003P (59 to 53).
+  Without lag it only ties "last value" (20.3 vs 20.3 at 30 min): the insulin and carb effect
+  alone is not accurate enough yet.
+- **Fitted taus** (training period): insulin 55, 55, 55, 40, 40, 50 min and carbs 55, 70, 50,
+  30, 25, 95 min for 0001, 0003, 0005, 0006, 0007, 0016. With insulin fixed, the carb fit is
+  stable: live and no-lag fits differ by at most 15 min. Fitting both taus freely scored
+  about 1 mg/dL better (69.4 / 74.8) but with values that mean nothing physiologically.
 - **No model catches lows reliably.** The trend baseline flags the most, but most of its alarms
   are false.
 
