@@ -88,6 +88,9 @@ def medtronic_events(df):
     res = pump[pump["suspend"].isin(MEDTRONIC_RESUME)]
     carbs = pump[pump["bwz_carb_input"] > 0]
     sg = df[df["sensor_glucose"].notna()]
+    wiz = pump[pump["bwz_insulin_sensitivity"].notna()]
+    ratio = wiz[wiz["bwz_carb_ratio"] > 0]
+    active = pump[pump["bwz_active_insulin"].notna()]
     detail = bolus["bolus_type"] + bolus["bolus_duration"].map(
         lambda d: f" over {d}" if pd.notna(d) else "")
     return {
@@ -113,6 +116,14 @@ def medtronic_events(df):
                               pump["bg_reading"].dropna(), "mg/dL", "medtronic"),
         "glucose_alt": events(sg["timestamp"], "glucose_alt", sg["sensor_glucose"], "mg/dL",
                               "medtronic"),
+        # Bolus Wizard settings in effect at each wizard use; carb ratio is U/exchange
+        "isf": events(wiz["timestamp"], "isf", wiz["bwz_insulin_sensitivity"], "mg/dL/U",
+                      "medtronic"),
+        "carb_ratio": events(ratio["timestamp"], "carb_ratio",
+                             GRAMS_PER_SERVING / ratio["bwz_carb_ratio"], "g/U", "medtronic"),
+        # The pump's own estimate of bolus insulin still active, before the new bolus
+        "active_insulin": events(active["timestamp"], "active_insulin",
+                                 active["bwz_active_insulin"], "U", "medtronic"),
     }
 
 
@@ -191,7 +202,8 @@ def load_patient(pdir, clip=True):
     for sig in ("glucose", "glucose_scan", "long_insulin", "note"):
         if sig in lib:
             chosen[sig] = lib[sig]
-    for sig in ("basal_rate", "temp_basal", "pump_suspend", "pump_resume", "glucose_alt"):
+    for sig in ("basal_rate", "temp_basal", "pump_suspend", "pump_resume", "glucose_alt", "isf",
+                "carb_ratio", "active_insulin"):
         if sig in pump:
             chosen[sig] = pump[sig]
     for sig in ("bolus", "carbs", "fingerstick"):
@@ -229,7 +241,7 @@ def load_patient(pdir, clip=True):
         spans.append(coverage(glucose))
     if pump_name:
         pump_span = [coverage(e) for e in pump.values() if len(e) and e["source"].iloc[0] == pump_name
-                     and e["signal"].iloc[0] != "glucose_alt"]
+                     and e["signal"].iloc[0] not in ("glucose_alt", "isf", "carb_ratio", "active_insulin")]
         spans.append((min(s[0] for s in pump_span), max(s[1] for s in pump_span)))
     start, end = max(s[0] for s in spans), min(s[1] for s in spans)
     info.update(pump=pump_name, window=(start, end), events_before_clip=len(ev))

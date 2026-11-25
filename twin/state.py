@@ -119,6 +119,23 @@ class PatientState:
     def carbs_on_board(self, now):
         return sum(g * on_board(minutes(now - t), self.p.tau_carbs) for t, g in self.meals)
 
+    def bolus_absorbed(self, at):
+        """Bolus units (known so far) delivered by `at` and already absorbed by then.
+
+        `at` may lie before or after the latest event. Only the difference between two
+        times is meaningful, since doses older than the pruning horizon are dropped.
+        """
+        delivered = sum(u for t, u, kind in self.doses if kind == "bolus" and t <= at)
+        for start, end, rate, kind in self.segments:
+            if kind == "bolus" and at > start:
+                delivered += rate * minutes((at if end is None or end > at else end) - start)
+        return delivered - self.insulin_on_board(at)["bolus"]
+
+    def carbs_absorbed(self, at):
+        """Grams of carbs (known so far) eaten by `at` and already absorbed by then."""
+        eaten = sum(g for t, g in self.meals if t <= at)
+        return eaten - self.carbs_on_board(at)
+
     def snapshot(self, now):
         self._prune(now)
         iob = self.insulin_on_board(now)
