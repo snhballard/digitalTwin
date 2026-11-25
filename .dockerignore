@@ -1,0 +1,6 @@
+.git
+data/raw
+data/processed
+data/mendeley_processed
+__pycache__
+*.pyc
