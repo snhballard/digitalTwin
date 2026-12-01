@@ -39,6 +39,12 @@
   .tir { display:flex; height:22px; border-radius:4px; overflow:hidden; }
   .tir div { height:100%; }
   .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:6px; }
+  .banner.predicted { background:var(--card); border:2px solid var(--low); color:var(--low); }
+  .controls { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+  .controls input { width:220px; }
+  #levelv { font-weight:650; font-variant-numeric:tabular-nums; }
+  .note { font-size:13px; color:var(--muted); margin-top:6px; }
+  .note.warn { color:var(--high); }
 </style>
 </head>
 <body>
@@ -55,12 +61,26 @@
     <div class="tile"><div class="k">Insulin on board</div><div class="v" id="iob">–</div><div class="s" id="iobs">U</div></div>
     <div class="tile"><div class="k">Carbs on board</div><div class="v" id="cob">–</div><div class="s">g</div></div>
     <div class="tile"><div class="k">Pump</div><div class="v" id="pump">–</div><div class="s" id="pumps">basal U/h</div></div>
+    <div class="tile"><div class="k">Forecast +30 min</div><div class="v" id="f30">–</div><div class="s" id="f30s">no model</div></div>
+    <div class="tile"><div class="k">Forecast +60 min</div><div class="v" id="f60">–</div><div class="s" id="f60s">no model</div></div>
     <div class="tile"><div class="k">Activity</div><div class="v" id="steps">–</div><div class="s">steps/min (Fitbit)</div></div>
+  </div>
+  <div class="card">
+    <h2>Low alert sensitivity</h2>
+    <div class="controls">
+      <label for="level">Band</label>
+      <input type="range" id="level" min="0" max="0" step="1" value="0" disabled>
+      <span id="levelv">–</span>
+      <button id="levelreset" type="button">Default</button>
+    </div>
+    <div class="note" id="levelnote">Waiting for a forecast (needs a trained model: python3 -m ml.train).</div>
+    <div class="note warn" id="insample"></div>
   </div>
   <div class="card">
     <h2>Last 12 hours: glucose by measurement time, boluses ▲ and meals ●. Dashed line: now</h2>
     <svg id="chart" viewBox="0 0 1000 320" aria-label="Glucose trace"></svg>
-    <div class="legend"><span>— Libre (15 min)</span><span>○ scan</span><span>shaded: target 70–180 mg/dL</span></div>
+    <div class="legend"><span>— Libre (15 min)</span><span>○ scan</span><span>shaded: target 70–180 mg/dL</span>
+      <span>- - forecast, with its band</span><span style="color:var(--low)">▬ low alert raised (at the chosen band)</span></div>
   </div>
   <div class="card">
     <h2 id="tirh">Time in range (this replay)</h2>
@@ -79,16 +99,21 @@ const t = iso => Date.parse(iso);
 let patient = new URLSearchParams(location.search).get('patient');
 let s = fresh();
 const states = {}; // latest twin state of every patient (retained, so known right after connecting)
-function fresh() { return { state: null, now: 0, seq: 0, glucose: [], scans: [], bolus: [], carbs: [], steps: null }; }
+const forecastsLatest = {}; // latest forecast of every patient (retained)
+// The level is the lower tail of the forecast's past errors: level 0.1 = 10th-90th percentile
+// band, and "alert" = the band's low end is below 70 (roughly: at least a 10% chance of a low).
+let level = localStorage.getItem('level') ? +localStorage.getItem('level') : null; // null = model default
+function fresh() { return { state: null, now: 0, seq: 0, glucose: [], scans: [], bolus: [], carbs: [], steps: null, forecasts: [] }; }
 
 const client = mqtt.connect(`ws://${location.hostname || 'localhost'}:9001`);
-client.on('connect', () => { $('conn').textContent = 'live'; client.subscribe('twin/+/state'); if (patient) watch(patient); });
+client.on('connect', () => { $('conn').textContent = 'live'; client.subscribe(['twin/+/state', 'twin/+/forecast']); if (patient) watch(patient); });
 client.on('close', () => { $('conn').textContent = 'disconnected, retrying…'; });
 
 function watch(p) {
   if (patient && patient !== p) client.unsubscribe(SIGNALS.map(x => `hupa/${patient}/${x}`));
   patient = p; s = fresh();
   if (states[p]) { s.state = states[p]; s.now = t(states[p].time); }
+  if (forecastsLatest[p]) { s.forecasts.push(forecastsLatest[p]); setupLevels(forecastsLatest[p]); }
   client.subscribe(SIGNALS.map(x => `hupa/${p}/${x}`));
   history.replaceState(null, '', `?patient=${p}`);
   addPatient(p); $('patient').value = p; draw();
@@ -105,10 +130,18 @@ client.on('message', (topic, buf) => {
   const [ns, p, signal] = topic.split('/');
   const m = JSON.parse(buf);
   addPatient(p);
-  if (ns === 'twin') states[p] = m;
+  if (ns === 'twin' && signal === 'forecast') forecastsLatest[p] = m;
+  else if (ns === 'twin') states[p] = m;
   if (!patient) watch(p);
   if (p !== patient) return;
-  if (ns === 'twin') { s.state = m; s.now = Math.max(s.now, t(m.time)); }
+  if (ns === 'twin' && signal === 'forecast') {
+    const last = s.forecasts[s.forecasts.length - 1];
+    if (last && t(m.time) < t(last.time)) s.forecasts = []; // a new replay run
+    if (!last || m.time !== last.time) s.forecasts.push(m);
+    if (s.forecasts.length > 2000) s.forecasts.splice(0, 1000);
+    setupLevels(m);
+  }
+  else if (ns === 'twin') { s.state = m; s.now = Math.max(s.now, t(m.time)); }
   else {
     if (m.seq < s.seq) { const st = s.state; s = fresh(); s.state = st; } // a new replay run
     s.seq = m.seq;
@@ -125,6 +158,48 @@ client.on('message', (topic, buf) => {
 let pending = false;
 
 const fmt = (v, d = 0) => v == null ? '–' : (+v).toFixed(d);
+const pct = v => v == null ? 'n/a' : Math.round(100 * v) + '%';
+const key = lv => String(+lv);                      // 0.1 -> "0.1", the keys the twin publishes
+const levelOf = fc => level != null && fc.levels.includes(level) ? level : fc.default_level;
+const alertAt = (f, lv) => f.low[key(lv)] < LOW;    // band's low end below 70
+
+let levelsShown = '';
+function setupLevels(fc) {
+  const sig = fc.levels.join(',');
+  const el = $('level');
+  if (sig !== levelsShown) {   // (re)build the slider from the levels the model offers
+    levelsShown = sig; el.max = fc.levels.length - 1; el.disabled = false;
+  }
+  // Slider left = narrow band (few alerts), right = wide band (more alerts): reverse the levels
+  el.value = fc.levels.length - 1 - fc.levels.indexOf(levelOf(fc));
+}
+$('level').oninput = e => {
+  const fc = s.forecasts[s.forecasts.length - 1]; if (!fc) return;
+  level = fc.levels[fc.levels.length - 1 - +e.target.value];
+  localStorage.setItem('level', level); draw();
+};
+$('levelreset').onclick = () => { level = null; localStorage.removeItem('level'); const fc = s.forecasts[s.forecasts.length - 1]; if (fc) setupLevels(fc); draw(); };
+
+function forecastPanel(fc) {
+  if (!fc) return;
+  const lv = levelOf(fc), k = key(lv);
+  $('levelv').textContent = `${Math.round(100 * (1 - 2 * lv))}% band (alert at ≥ ${Math.round(100 * lv)}% chance of a low)` + (lv === fc.default_level ? ', default' : '');
+  const st = fc.level_stats[k] || {};
+  $('levelnote').textContent = 'On this patient\'s training data at this setting: ' + fc.forecasts.map(f => {
+    const x = st[String(f.horizon)];
+    if (!x) return `+${f.horizon} min: no data`;
+    const real = x.alerts ? `${pct(x.precision)} of alerts were real` : 'no alerts raised';
+    return `+${f.horizon} min caught ${pct(x.recall)} of ${x.lows} lows, ${real}, ${pct(x.flagged)} of forecasts flagged`;
+  }).join('; ') + '.';
+  $('insample').textContent = fc.in_training_period
+    ? `The model was trained on data up to ${fc.trained_until.slice(0, 16).replace('T', ' ')}, so these forecasts are not a fair test. Replay from that time with --start.` : '';
+  for (const f of fc.forecasts) {
+    const id = 'f' + f.horizon;
+    if (!$(id)) continue;
+    $(id).textContent = fmt(f.value); $(id).className = 'v ' + range(f.value);
+    $(id + 's').innerHTML = (alertAt(f, lv) ? '<span class="low">possible low</span>, ' : '') + `band ${fmt(f.low[k])}–${fmt(f.high[k])} mg/dL`;
+  }
+}
 const range = g => g < LOW ? 'low' : g > HIGH ? 'high' : 'ok';
 const clock = ms => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -147,8 +222,16 @@ function draw() {
     $('pump').className = 'v' + (st.suspended ? ' low' : '');
     $('pumps').textContent = st.temp_basal != null ? `temp basal ${st.temp_basal}%` : 'basal U/h';
   }
+  const fc = s.forecasts[s.forecasts.length - 1];
+  forecastPanel(fc);
   const b = $('banner');
+  const predicted = fc && fc.forecasts.filter(f => alertAt(f, levelOf(fc)));
   if (st && st.glucose != null && st.glucose < LOW) { b.className = 'banner show low'; b.textContent = `LOW: ${st.glucose} mg/dL. Treat with fast carbs and re-check.`; }
+  else if (predicted && predicted.length) {
+    const f = predicted[0], k = key(levelOf(fc));
+    b.className = 'banner show predicted';
+    b.textContent = `Possible low within ${f.horizon} min: forecast ${fmt(f.value)} mg/dL, could be as low as ${fmt(f.low[k])}. Consider scanning the sensor.`;
+  }
   else if (st && st.glucose != null && st.glucose > HIGH) { b.className = 'banner show high'; b.textContent = `HIGH: ${st.glucose} mg/dL. Check insulin on board before correcting.`; }
   else b.className = 'banner';
   if (age != null && age > STALE_MIN && !b.className.includes('show')) {
@@ -159,7 +242,7 @@ function draw() {
 
 function chart() {
   const W = 1000, Ht = 320, L = 40, R = 10, T = 22, B = 26, x1 = s.now || Date.now(), x0 = x1 - WINDOW_H * H;
-  const X = ms => L + (ms - x0) / (x1 + H / 2 - x0) * (W - L - R);
+  const X = ms => L + (ms - x0) / (x1 + 1.25 * H - x0) * (W - L - R);   // room for the +60 min forecast
   const Y = g => T + (1 - (Math.min(Math.max(g, 40), 400) - 40) / 360) * (Ht - T - B);
   const inWin = a => a.filter(p => p.t >= x0 && p.t <= x1);
   let o = `<rect x="${L}" y="${Y(HIGH)}" width="${W - L - R}" height="${Y(LOW) - Y(HIGH)}" fill="var(--band)"/>`;
@@ -174,6 +257,24 @@ function chart() {
   for (const p of inWin(s.scans)) o += `<circle cx="${X(p.t)}" cy="${Y(p.v)}" r="3.5" fill="none" stroke="var(--accent)" stroke-width="1.5"/>`;
   for (const p of inWin(s.bolus)) o += `<path d="M${X(p.t) - 6},${Ht - B} l6,-11 l6,11z" fill="var(--high)"/><text x="${X(p.t)}" y="${Ht - B - 14}" text-anchor="middle">${fmt(p.v, 1)}U</text>`;
   for (const p of inWin(s.carbs)) o += `<circle cx="${X(p.t)}" cy="${T - 6}" r="5" fill="var(--ok)"/><text x="${X(p.t) + 8}" y="${T - 2}">${fmt(p.v)}g</text>`;
+  // Low alerts raised in the window, at the chosen band: a red mark from each forecast to the next
+  const fs = s.forecasts.filter(f => t(f.time) >= x0 && t(f.time) <= x1);
+  fs.forEach((f, i) => {
+    if (!f.forecasts.some(g => alertAt(g, levelOf(f)))) return;
+    const a = t(f.time), e = Math.min(i + 1 < fs.length ? t(fs[i + 1].time) : a + 15 * 60e3, a + 15 * 60e3);
+    o += `<rect x="${X(a)}" y="${T + 2}" width="${Math.max(X(e) - X(a), 2)}" height="6" fill="var(--low)"><title>${clock(a)}: low alert</title></rect>`;
+  });
+  // Latest forecast: from the last known reading to +30 and +60 min, with the band at the chosen level
+  const fc = s.forecasts[s.forecasts.length - 1];
+  if (fc && t(fc.time) >= x0) {
+    const k = key(levelOf(fc)), t0 = t(fc.time) - fc.glucose_age_min * 60e3;
+    const pts = fc.forecasts.map(f => ({ x: X(t(f.time)), v: Y(f.value), lo: Y(f.low[k]), hi: Y(f.high[k]) }));
+    const start = `${X(t0).toFixed(1)},${Y(fc.last).toFixed(1)}`;
+    o += `<path d="M${start} ${pts.map(p => `L${p.x.toFixed(1)},${p.hi.toFixed(1)}`).join(' ')} ${[...pts].reverse().map(p => `L${p.x.toFixed(1)},${p.lo.toFixed(1)}`).join(' ')}Z" fill="var(--accent)" fill-opacity="0.15"/>`;
+    o += `<path d="M${start} ${pts.map(p => `L${p.x.toFixed(1)},${p.v.toFixed(1)}`).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="6 4"/>`;
+    fc.forecasts.forEach((f, i) => { o += `<circle cx="${pts[i].x}" cy="${pts[i].v}" r="3.5" fill="${alertAt(f, levelOf(fc)) ? 'var(--low)' : 'var(--accent)'}"/>`; });
+    o += `<line x1="${L}" x2="${W - R}" y1="${Y(LOW)}" y2="${Y(LOW)}" stroke="var(--low)" stroke-opacity="0.5" stroke-dasharray="2 3"/>`;
+  }
   o += `<line x1="${X(x1)}" x2="${X(x1)}" y1="${T}" y2="${Ht - B}" stroke="var(--ink)" stroke-dasharray="4 4"/>`;
   $('chart').innerHTML = o;
 }

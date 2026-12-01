@@ -14,9 +14,17 @@ live system knew then (available_at <= forecast time), so the fit sees the same 
 
 Alongside the forecast it stores how far it typically misses: quantiles of the training error
 (target - forecast) per horizon and per age of the latest reading, since an old reading gives a
-wider range. A low alert fires when the low end of that range is below 70 mg/dL; how far into
-the tail that end sits (`alert_level`) is chosen per horizon on the training period by F1 on
-catching readings below 70. See ml/model.py and ml/alerts.py.
+wider range. A low alert fires when the low end of that range is below 70 mg/dL. The level sets
+how far into the tail that end sits: at level 0.1 the range runs from the 10th to the 90th
+percentile of past errors (an 80% band), and the alert means "at least ~10% chance of a low".
+
+The dashboard lets the user pick the level. For every level the JSON stores what it achieved on
+the training period (lows caught, share of alerts that were real lows, share of forecasts
+flagged), so each setting has a meaning. `default_level`, the slider's starting position and the
+setting reported in ml/alerts.py, is shared by all patients: the highest level (fewest alerts)
+whose training recall, averaged over patients with at least MIN_LOWS training lows, reaches
+TARGET_RECALL at every horizon. A missed low is worse than a false alarm, hence a recall target
+rather than F1. See ml/model.py and ml/alerts.py.
 
 Needs only glucose, so it works for every patient with Libre historic readings (also Roche and pen
 patients). The JSON also records the training error per horizon, which the live twin can compare
@@ -36,11 +44,12 @@ ROOT = Path(__file__).resolve().parents[1]
 HORIZONS = (30, 60)
 MIN_READINGS = 200      # about two days of 15-minute readings in the training period
 MODEL_NAME = "shrink-v1"
-LEVELS = (0.05, 0.1, 0.2, 0.3)          # lower-tail levels offered for the range and the alert
+LEVELS = (0.02, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4)   # lower-tail levels offered to the user
 QUANTILES = sorted({*LEVELS, *(round(1 - q, 6) for q in LEVELS), 0.5})
 AGE_EDGES = AGE_BINS[1:-1]              # minutes; bins [0, 30), [30, 60), ..., [240, inf)
 MIN_BIN_ROWS = 30                       # fewer training errors in an age bin: use the whole horizon
-DEFAULT_LEVEL = 0.1                     # when the training period has no lows to choose by
+TARGET_RECALL = 0.6                     # default level: catch at least 60% of training lows
+MIN_LOWS = 10                           # patients with fewer training lows do not vote on it
 
 
 def read_glucose(path, chunksize=500_000):
@@ -116,19 +125,60 @@ def alert_scores(model, rows, level):
     return int((alert & low).sum()), int(alert.sum()), int(low.sum())
 
 
-def choose_alert_level(model, rows, levels=LEVELS):
-    """Per horizon, the level with the best F1 for catching readings below LOW (training rows)."""
-    chosen = {}
-    for h in model.horizons:
-        d = rows[rows["horizon"] == h]
-        best, best_f1 = DEFAULT_LEVEL, -1.0
-        for level in levels:
-            tp, alerts, lows = alert_scores(model, d, level)
-            f1 = 2 * tp / (alerts + lows) if alerts + lows else 0.0
-            if lows and f1 > best_f1:
-                best, best_f1 = level, f1
-        chosen[str(h)] = best
-    return chosen
+def level_stats(model, rows, levels=LEVELS):
+    """Per level and horizon, how the low alert did on the given rows."""
+    out = {}
+    for level in levels:
+        out[f"{level:g}"] = {}
+        for h in model.horizons:
+            tp, alerts, lows = alert_scores(model, rows[rows["horizon"] == h], level)
+            n = int((rows["horizon"] == h).sum())
+            out[f"{level:g}"][str(h)] = {
+                "lows": lows, "alerts": alerts, "caught": tp, "forecasts": n,
+                "recall": tp / lows if lows else None,
+                "precision": tp / alerts if alerts else None,
+                "flagged": alerts / n if n else None}
+    return out
+
+
+def choose_default_level(models, levels=LEVELS, target=TARGET_RECALL, min_lows=MIN_LOWS):
+    """Shared level: the highest one whose mean training recall reaches `target` at every horizon.
+
+    `models` are model dicts with `level_stats`. Returns (level, {level: {horizon: mean recall}}).
+    """
+    mean_recall = {}
+    for level in levels:
+        key = f"{level:g}"
+        per_h = {}
+        for h in models[0]["horizons"]:
+            r = [m["level_stats"][key][str(h)]["recall"] for m in models
+                 if m["level_stats"][key][str(h)]["lows"] >= min_lows]
+            per_h[str(h)] = float(np.mean(r)) if r else float("nan")
+        mean_recall[key] = per_h
+    ok = [lv for lv in levels if all(v >= target for v in mean_recall[f"{lv:g}"].values())]
+    return (max(ok) if ok else min(levels)), mean_recall
+
+
+def train_all(paths, train_frac=0.7, log=print):
+    """Train every patient, then set the shared default level. Returns {patient: model dict}."""
+    models = {}
+    for path in paths:
+        model = train_patient(read_glucose(path), train_frac)
+        if model is None:
+            log(f"{path.stem}: skipped (too little historic glucose)")
+            continue
+        models[path.stem] = {"patient": path.stem, **model}
+    if not models:
+        return models
+    level, mean_recall = choose_default_level(list(models.values()))
+    for m in models.values():
+        m["default_level"] = level
+        m["default_level_rule"] = (f"highest level with mean training recall >= {TARGET_RECALL:g} "
+                                   f"over patients with >= {MIN_LOWS} training lows")
+    log(f"Default level {level:g}. Mean training recall per level and horizon: "
+        + "; ".join(f"{k}: " + ", ".join(f"+{h} {v:.2f}" for h, v in r.items())
+                    for k, r in mean_recall.items()))
+    return models
 
 
 def train_patient(readings, train_frac=0.7, horizons=HORIZONS):
@@ -156,7 +206,7 @@ def train_patient(readings, train_frac=0.7, horizons=HORIZONS):
            "n_train_readings": int(len(train)), "train_mae": train_mae,
            "error_quantiles": error_quantiles(rows, mean, tau, horizons)}
     model = ShrinkModel.from_dict({"patient": "", **out})
-    out["alert_level"] = choose_alert_level(model, rows)
+    out["level_stats"] = level_stats(model, rows)
     out["train_lows"] = {str(h): int((rows.loc[rows["horizon"] == h, "target"] < LOW).sum())
                          for h in horizons}
     return out
@@ -175,18 +225,12 @@ def main():
     if not paths:
         raise SystemExit(f"No event tables in {a.events_dir}. Run python3 notebooks/loader.py first.")
     a.models_dir.mkdir(parents=True, exist_ok=True)
-    for path in paths:
-        patient = path.stem
-        model = train_patient(read_glucose(path), a.train_frac)
-        if model is None:
-            print(f"{patient}: skipped (too little historic glucose)", flush=True)
-            continue
-        (a.models_dir / f"{patient}.json").write_text(json.dumps({"patient": patient, **model}, indent=2))
+    for patient, model in train_all(paths, a.train_frac,
+                                    log=lambda m: print(m, flush=True)).items():
+        (a.models_dir / f"{patient}.json").write_text(json.dumps(model, indent=2))
         mae = ", ".join(f"+{h} min {v:.1f}" for h, v in model["train_mae"].items())
-        levels = ", ".join(f"+{h} min {v:g}" for h, v in model["alert_level"].items())
         print(f"{patient}: mean {model['mean']:.0f} mg/dL, tau {model['tau']:.0f} min, "
-              f"trained until {model['trained_until'][:16]}, training MAE {mae}, "
-              f"alert level {levels}", flush=True)
+              f"trained until {model['trained_until'][:16]}, training MAE {mae}", flush=True)
     print(f"\nSaved to {a.models_dir}. Replay each patient from its 'trained until' time, e.g.\n"
           f"  docker compose run --rm replayer <patient> --speed 3600 --start <trained until>")
 

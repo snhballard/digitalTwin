@@ -6,7 +6,7 @@ import pytest
 
 from ml.baselines import shrink
 from ml.model import ShrinkModel
-from ml.train import choose_alert_level, error_quantiles
+from ml.train import choose_default_level, error_quantiles, level_stats
 
 
 def rows(n=2000, mean=150.0, tau=200.0, seed=0):
@@ -42,16 +42,37 @@ def test_range_covers_about_the_stated_share():
     assert inside == pytest.approx(0.8, abs=0.03)
 
 
-def test_low_alert_uses_the_chosen_level():
+def test_low_alert_and_levels():
     d = rows()
     m = model(d)
-    m.alert_level = choose_alert_level(m, d)
-    assert set(m.alert_level) == {"30", "60"}
+    assert m.levels == [0.02, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4]
     # A low reading that is fresh alerts; a normal fresh one does not
     assert m.low_alert(60, 5, 30)
     assert not m.low_alert(160, 5, 30)
     # A smaller level sits further into the tail: a lower low end, so at least as many alerts
     assert m.low_alert(110, 200, 60, level=0.05) >= m.low_alert(110, 200, 60, level=0.3)
+    m.default_level = 0.4
+    assert m.low_alert(110, 200, 60) == m.low_alert(110, 200, 60, level=0.4)
+
+
+def test_level_stats_trade_recall_for_alerts():
+    d = rows()
+    stats = level_stats(model(d), d)
+    for h in ("30", "60"):
+        recall = [stats[k][h]["recall"] for k in ("0.02", "0.1", "0.4")]
+        flagged = [stats[k][h]["flagged"] for k in ("0.02", "0.1", "0.4")]
+        assert recall == sorted(recall, reverse=True)
+        assert flagged == sorted(flagged, reverse=True)
+
+
+def test_default_level_is_the_highest_meeting_the_target():
+    def fake(recalls, lows=20):
+        return {"horizons": [30], "level_stats": {
+            f"{lv:g}": {"30": {"recall": r, "lows": lows}} for lv, r in zip((0.05, 0.1, 0.2), recalls)}}
+    models = [fake([0.9, 0.7, 0.4]), fake([0.8, 0.6, 0.5]), fake([0.0, 0.0, 0.0], lows=3)]
+    level, mean = choose_default_level(models, levels=(0.05, 0.1, 0.2), target=0.6)
+    assert level == 0.1                                   # mean recall 0.65; 0.2 gives 0.45
+    assert mean["0.1"]["30"] == pytest.approx(0.65)       # the patient with 3 lows is ignored
 
 
 def test_model_without_range_says_so():

@@ -3,7 +3,8 @@
 The files are written by ml/train.py. The model is age-aware shrinkage: the latest known glucose
 is pulled toward the patient's mean as it ages. It also gives a range around the forecast (from
 the training errors, wider for older readings) and a low alert: the low end of the range at
-the model's `alert_level` is below 70 mg/dL. The formula is repeated here (and checked against
+the chosen level (default: `default_level`) is below 70 mg/dL. `level_stats` holds what each
+level achieved on the training period. The formula is repeated here (and checked against
 ml/baselines.py in the tests) so the twin container does not need the ml package.
 """
 import bisect
@@ -29,7 +30,8 @@ class ShrinkModel:
     # {"age_edges": [30, 60, ...], "by_horizon": {"30": [{"0.1": err, ...} per age bin]}},
     # err = target - forecast on the training period
     error_quantiles: dict = None
-    alert_level: dict = field(default_factory=dict)  # horizon (as text) -> lower-tail level
+    default_level: float = 0.1       # lower-tail level used when none is given
+    level_stats: dict = field(default_factory=dict)  # level -> horizon -> training alert stats
 
     def predict(self, last, age_min, horizon):
         """Forecast glucose `horizon` minutes ahead from a reading `age_min` minutes old."""
@@ -44,9 +46,16 @@ class ShrinkModel:
         pred = self.predict(last, age_min, horizon)
         return pred + row[f"{level:g}"], pred + row[f"{round(1 - level, 6):g}"]
 
+    @property
+    def levels(self):
+        """Lower-tail levels this model has a range for, ascending."""
+        q = self.error_quantiles or {}
+        some = next(iter(q.get("by_horizon", {}).values()), [{}])[0]
+        return sorted(float(k) for k in some if float(k) < 0.5)
+
     def low_alert(self, last, age_min, horizon, level=None):
         """True if glucose could plausibly be below 70 mg/dL `horizon` minutes ahead."""
-        level = self.alert_level[str(int(horizon))] if level is None else level
+        level = self.default_level if level is None else level
         return self.predict_range(last, age_min, horizon, level)[0] < LOW
 
     @classmethod
@@ -56,7 +65,8 @@ class ShrinkModel:
                    horizons=tuple(int(h) for h in d.get("horizons", (30, 60))),
                    train_mae=d.get("train_mae", {}), name=d.get("model", "shrink-v1"),
                    error_quantiles=d.get("error_quantiles"),
-                   alert_level={k: float(v) for k, v in d.get("alert_level", {}).items()})
+                   default_level=float(d.get("default_level", 0.1)),
+                   level_stats=d.get("level_stats", {}))
 
 
 def load_models(directory):

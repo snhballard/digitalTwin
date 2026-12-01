@@ -92,3 +92,38 @@ def test_patients_do_not_mix():
                                               "detail": None}))
         out[patient] = json.loads(body)["cob"]
     assert out["A"] > 40 and out["B"] == 0
+
+def shrink_model(patient="P"):
+    from ml.model import ShrinkModel
+    q = {f"{lv:g}": -10 * (0.5 - lv) * 10 for lv in (0.05, 0.1, 0.2, 0.5, 0.8, 0.9, 0.95)}
+    bins = [q] * 5
+    return ShrinkModel(patient=patient, mean=150.0, tau=100.0,
+                       trained_until=pd.Timestamp("2018-07-12T13:00:00"),
+                       error_quantiles={"age_edges": [30, 60, 120, 240],
+                                        "by_horizon": {"30": bins, "60": bins}},
+                       default_level=0.1, level_stats={"0.1": {"30": {"recall": 0.5}}})
+
+
+def test_forecast_is_published_with_the_state_for_patients_with_a_model():
+    ev, _ = select(events())
+    twin = Twin(models={"P": shrink_model()})
+    outs = [twin.handle_all(p) for p in payloads(ev)]
+    published = [o for o in outs if o]
+    assert all([t for t, _ in o] == ["twin/P/state", "twin/P/forecast"] for o in published)
+    state, fc = (json.loads(b) for _, b in published[-1])
+    assert fc["last"] == state["glucose"] and fc["glucose_age_min"] == state["glucose_age_min"]
+    assert fc["levels"] == [0.05, 0.1, 0.2] and fc["default_level"] == 0.1
+    assert fc["in_training_period"] is False                  # 13:45 is after 13:00
+    m = shrink_model()
+    for f in fc["forecasts"]:
+        assert f["value"] == pytest.approx(m.predict(fc["last"], fc["glucose_age_min"], f["horizon"]))
+        assert f["low"]["0.05"] < f["low"]["0.1"] < f["value"] < f["high"]["0.1"] < f["high"]["0.05"]
+        assert pd.Timestamp(f["time"]) == pd.Timestamp(fc["time"]) + pd.Timedelta(minutes=f["horizon"])
+    assert fc["alert"] == any(f["alert"] for f in fc["forecasts"])
+
+
+def test_no_forecast_without_a_model():
+    ev, _ = select(events())
+    twin = Twin(models={"OTHER": shrink_model("OTHER")})
+    for p in payloads(ev):
+        assert all(t != "twin/P/forecast" for t, _ in twin.handle_all(p))

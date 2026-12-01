@@ -7,13 +7,16 @@ services:
     volumes:
       - ./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
 
-  # Subscribes to the sensor topics and publishes the patient state. Start it before the replayer.
+  # Subscribes to the sensor topics and publishes the patient state, and the forecast for patients
+  # with a trained model (python3 -m ml.train, then restart the twin). Start it before the replayer.
   twin:
     build:
       context: .
       dockerfile: twin/Dockerfile
     depends_on:
       - broker
+    volumes:
+      - ./ml/models:/app/ml/models:ro
     restart: unless-stopped
 
   # Static page; the browser subscribes to the broker itself. Open http://localhost:8080

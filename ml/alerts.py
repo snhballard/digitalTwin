@@ -1,19 +1,21 @@
-"""Evaluate the shrink model's low alert on each patient's test period.
+"""Evaluate the shrink model's low alert on each patient's test period, for every level.
 
     python3 -m ml.alerts [HUPA0001P ...] [--train-frac 0.7]
 
-Trains each patient exactly as ml.train does (first --train-frac of the historic glucose span),
-then forecasts every later Libre historic reading from what a live system knew at
-target time - horizon (available_at). A reading below 70 mg/dL is a low; an alert is a forecast
-flagged by the model. Counted per reading, not per low episode.
+Trains every patient exactly as ml.train does (first --train-frac of the historic glucose span,
+shared default level chosen on training data), then forecasts every later Libre historic
+reading from what a live system knew at target time - horizon (available_at). A reading below
+70 mg/dL is a low; counted per reading, not per low episode.
 
 Compared, on the same forecasts:
-- range@L:  alert if the low end of the range (training error quantile L) is below 70.
-            `chosen` is the level ml.train picked on the training period.
+- range@L:  alert if the low end of the range (training error quantile L) is below 70. This is
+            the sweep behind the dashboard slider; `default` is the level ml.train picked.
 - shrink:   alert if the shrink forecast itself is below 70
 - last:     alert if the latest known reading is below 70
 
-Counts are pooled over patients (lows are rare, so per-patient rates are mostly noise).
+Writes the test sweep (pooled and per patient) to data/processed/forecast/alert_sweep.csv for
+the trade-off figure. Pooled counts are dominated by HUPA0027P (over half of all lows), so the
+mean over patients is printed as well.
 """
 import argparse
 from pathlib import Path
@@ -23,46 +25,50 @@ import pandas as pd
 
 from ml.evaluate import PATIENTS as MEDTRONIC
 from ml.model import LOW, ShrinkModel
-from ml.train import LEVELS, ROOT, read_glucose, train_patient, training_rows
+from ml.train import LEVELS, ROOT, read_glucose, train_all, training_rows
 
 
-def test_forecasts(path, train_frac):
-    """Test-period forecasts with every alert variant, or None if the patient is skipped."""
+def test_forecasts(path, d):
+    """Test-period forecasts with every alert variant for one trained patient."""
     readings = read_glucose(path)
-    d = train_patient(readings, train_frac)
-    if d is None:
-        return None, None
-    model = ShrinkModel.from_dict({"patient": path.stem, **d})
+    model = ShrinkModel.from_dict(d)
     hist = readings[readings["signal"] == "glucose"]
     rows = training_rows(readings, hist[hist["timestamp"] >= model.trained_until], model.horizons)
     if rows.empty:
-        return None, d
+        return rows
     rows.insert(0, "patient", path.stem)
     rows["pred"] = [model.predict(r.last, r.glucose_age_min, r.horizon)
                     for r in rows.itertuples(index=False)]
     for level in LEVELS:
         rows[f"range@{level:g}"] = [model.low_alert(r.last, r.glucose_age_min, r.horizon, level)
                                     for r in rows.itertuples(index=False)]
-    rows["chosen"] = [model.low_alert(r.last, r.glucose_age_min, r.horizon)
-                      for r in rows.itertuples(index=False)]
+    rows["default"] = rows[f"range@{model.default_level:g}"]
     rows["shrink"] = rows["pred"] < LOW
     rows["last_low"] = rows["last"] < LOW
-    return rows, d
+    return rows
 
 
-def scores(f, methods):
-    """Pooled lows caught and alert precision per horizon and method."""
+def counts(d, method):
+    low, alert = d["target"] < LOW, d[method].astype(bool)
+    return {"forecasts": len(d), "lows": int(low.sum()), "alerts": int(alert.sum()),
+            "caught": int((alert & low).sum())}
+
+
+def rates(c):
+    return {"recall_%": 100 * c["caught"] / c["lows"] if c["lows"] else np.nan,
+            "precision_%": 100 * c["caught"] / c["alerts"] if c["alerts"] else np.nan,
+            "flagged_%": 100 * c["alerts"] / c["forecasts"] if c["forecasts"] else np.nan}
+
+
+def sweep(f, methods):
+    """Per horizon and method: pooled counts and rates, plus rates averaged over patients."""
     out = []
     for h, d in f.groupby("horizon"):
-        low = d["target"] < LOW
         for m in methods:
-            alert = d[m].astype(bool)
-            tp = int((alert & low).sum())
-            out.append({"horizon": h, "method": m, "forecasts": len(d), "lows": int(low.sum()),
-                        "caught": tp,
-                        "recall_%": 100 * tp / low.sum() if low.any() else np.nan,
-                        "precision_%": 100 * tp / alert.sum() if alert.any() else np.nan,
-                        "flagged_%": 100 * alert.mean()})
+            c = counts(d, m)
+            per_patient = pd.DataFrame([rates(counts(g, m)) for _, g in d.groupby("patient")])
+            out.append({"horizon": h, "method": m, **c, **rates(c),
+                        **{f"mean_{k}": per_patient[k].mean() for k in per_patient}})
     return pd.DataFrame(out)
 
 
@@ -71,38 +77,35 @@ def main():
     ap.add_argument("patients", nargs="*", help="patient IDs (default: every event table)")
     ap.add_argument("--events-dir", default=ROOT / "data" / "processed" / "events", type=Path)
     ap.add_argument("--train-frac", type=float, default=0.7)
-    ap.add_argument("--out", default=ROOT / "data" / "processed" / "forecast" / "alerts.csv",
-                    type=Path)
+    ap.add_argument("--out-dir", default=ROOT / "data" / "processed" / "forecast", type=Path)
     a = ap.parse_args()
 
     paths = ([a.events_dir / f"{p}.csv" for p in a.patients] if a.patients
              else sorted(a.events_dir.glob("HUPA*P.csv")))
-    frames, chosen = [], []
-    for path in paths:
-        f, d = test_forecasts(path, a.train_frac)
-        if f is None:
-            print(f"{path.stem}: skipped (too little historic glucose)", flush=True)
-            continue
-        frames.append(f)
-        chosen.append({"patient": path.stem, **{f"level_{h}": v for h, v in d["alert_level"].items()},
-                       **{f"train_lows_{h}": v for h, v in d["train_lows"].items()},
-                       **{f"test_lows_{h}": int((g["target"] < LOW).sum())
-                          for h, g in f.groupby("horizon")}})
-    f = pd.concat(frames, ignore_index=True)
-    a.out.parent.mkdir(parents=True, exist_ok=True)
-    f.to_csv(a.out, index=False)
+    models = train_all(paths, a.train_frac, log=lambda m: print(m, flush=True))
+    frames = [test_forecasts(a.events_dir / f"{p}.csv", d) for p, d in models.items()]
+    f = pd.concat([x for x in frames if not x.empty], ignore_index=True)
+    default = next(iter(models.values()))["default_level"]
 
-    methods = [f"range@{level:g}" for level in LEVELS] + ["chosen", "shrink", "last_low"]
-    pd.set_option("display.width", 200)
-    print("\nAlert level chosen on training (F1), and lows per period:")
-    print(pd.DataFrame(chosen).to_string(index=False))
-    for name, sub in (("All patients", f), ("The 6 Medtronic patients of ml.evaluate",
-                                            f[f["patient"].isin(MEDTRONIC)])):
+    methods = [f"range@{level:g}" for level in LEVELS] + ["default", "shrink", "last_low"]
+    a.out_dir.mkdir(parents=True, exist_ok=True)
+    f.to_csv(a.out_dir / "alerts.csv", index=False)
+    pooled = sweep(f, methods).assign(patients="all")
+    per_patient = pd.concat([sweep(g, methods).assign(patients=p) for p, g in f.groupby("patient")])
+    pd.concat([pooled, per_patient]).to_csv(a.out_dir / "alert_sweep.csv", index=False)
+
+    pd.set_option("display.width", 220)
+    cols = ["horizon", "method", "lows", "caught", "recall_%", "precision_%", "flagged_%",
+            "mean_recall_%", "mean_precision_%"]
+    print(f"\nDefault level (chosen on training data): {default:g}")
+    for name, sub in (("All patients", f),
+                      ("The 6 Medtronic patients of ml.evaluate", f[f["patient"].isin(MEDTRONIC)])):
         if sub.empty:
             continue
-        print(f"\n{name}, test period, pooled ({sub['patient'].nunique()} patients):")
-        print(scores(sub, methods).round(1).to_string(index=False))
-    print(f"\nForecasts written to {a.out}")
+        print(f"\n{name}, test period ({sub['patient'].nunique()} patients). Pooled counts; "
+              "mean_* = average over patients with at least one low / alert:")
+        print(sweep(sub, methods)[cols].round(1).to_string(index=False))
+    print(f"\nWritten to {a.out_dir / 'alerts.csv'} and {a.out_dir / 'alert_sweep.csv'}")
 
 
 if __name__ == "__main__":

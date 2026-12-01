@@ -67,11 +67,15 @@ digitalTwin/
 │   └── Dockerfile
 ├── twin/
 │   ├── state.py               # patient state: insulin and carbs on board
-│   ├── service.py             # subscribes to the broker, publishes the state
+│   ├── service.py             # subscribes to the broker, publishes the state and forecast
 │   ├── test_state.py
 │   ├── test_service.py
 │   └── Dockerfile
-├── ml/                        # not started
+├── ml/
+│   ├── train.py               # fit the per-patient forecast model -> ml/models/ (git-ignored)
+│   ├── model.py               # the model the twin runs: forecast, range, low alert
+│   ├── alerts.py              # low-alert evaluation and level sweep on the test period
+│   ├── evaluate.py, baselines.py  # twin forecast against baselines
 ├── dashboard/                 # one-page live dashboard (index.html)
 └── report/
 ```
@@ -89,6 +93,13 @@ pip install -r requirements.txt
 python notebooks/loader.py
 ```
 
+Then train the forecast models (about a minute; also git-ignored). Without them the twin still
+runs, but publishes no forecast.
+
+```bash
+python3 -m ml.train
+```
+
 **2. Start the broker, the twin and the dashboard.**
 
 ```bash
@@ -96,7 +107,9 @@ docker compose up -d --build broker twin dashboard
 ```
 
 Open http://localhost:8080 (add `?patient=HUPA0004P` to pick a patient; otherwise it follows
-the first one the twin reports). Keep it open before the replay starts: raw readings are not
+the first one the twin reports). The forecast card's slider sets the band width and with it the
+low-alert sensitivity; below it, the page shows what that setting achieved on the patient's
+training data. Keep it open before the replay starts: raw readings are not
 retained, so the glucose trace only shows what arrived while the page was open.
 
 **3. Watch what the twin publishes** (in a second terminal).
@@ -114,6 +127,9 @@ docker compose run --rm replayer HUPA0004P --speed 3600
 
 `--speed 3600` is one hour of data per second. The dashboard and the terminal from step 3
 update as the messages arrive. To watch the raw readings instead: `mosquitto_sub -t 'hupa/#' -v`.
+For forecasts on data the model has not seen, start the replay at the patient's
+`trained_until` (printed by `ml.train`, also in `ml/models/<patient>.json`), e.g.
+`docker compose run --rm replayer HUPA0004P --start 2018-07-17T09:14 --speed 3600`.
 For a short demo, replay part of a patient, e.g.
 `docker compose run --rm replayer HUPA0007P --start 2018-09-24T00:00 --end 2018-09-25T13:00 --speed 3600`
 (about 40 s; open `?patient=HUPA0007P`).
@@ -202,32 +218,31 @@ through messages and through the in-process replay and checks the snapshots are 
 | 1. Dataset | Done, approved. Described in `data/README.md` |
 | 2. Historical replay | Done. Per-signal topics on Mosquitto, configurable speed, timing reported. Periodic or event-based documented per signal in `broker/README.md` |
 | 3. Representation model | State model implemented and fed only from the broker. Still to write for the report: the entities, relations and transitions, and the alternatives considered. A replay starts from an empty state (warm-up) |
-| 4. Machine learning | Not started. Baselines and the time-based split first |
-| 5. Visualisation | Live dashboard (`dashboard/index.html`): latest glucose and its age, insulin and carbs on board, pump state, a 12 h trace with boluses and meals, and time in range. Fed only from the broker |
+| 4. Machine learning | Per-patient age-aware shrinkage forecast with an error range and low alert (`ml/`), evaluated on each patient's last 30% against baselines (`ml.evaluate`, `ml.baselines`, `ml.alerts`). Runs inside the twin |
+| 5. Visualisation | Live dashboard (`dashboard/index.html`): latest glucose and its age, insulin and carbs on board, pump state, a 12 h trace with boluses and meals, and time in range, and the +30/+60 min forecast with its band and low alerts at a user-chosen level. Fed only from the broker |
 | 6. Docker | Broker, twin and replayer run in containers. The event tables must be built first (see Quick start). Dashboard served by nginx. ML to be added |
 | Report | Fidelity evidence so far: the pump comparison and the broker-equals-in-process test. Drift, limitations and division of work still to write |
 
 ## Next steps
 
-1. **Dashboard: add the forecast and alerts** once `twin/<patient>/forecast` is defined. The
-   chart already leaves room to the right of "now" for the forecast line.
-2. **ML forecasting**: baselines and the time-based split offline, then run the model inside the
-   twin and publish the result on `twin/<patient>/forecast` (reserved in `broker/README.md`).
-3. **Pick the patient set.** Use the loader's per-patient flags. HUPA0009P has no glucose and
+1. **Low alerts are noisy.** At the default level about half of all forecasts are flagged and
+   only ~1 in 8 alerts is a real low (`python3 -m ml.alerts`), because the latest known glucose
+   is often hours old. Decide the default with the team; fresher glucose (scans) helps most.
+2. **Pick the patient set.** Use the loader's per-patient flags. HUPA0009P has no glucose and
    HUPA0010P only scans: exclude them from glucose forecasting. HUPA0011P (no insulin), 0015P
    and 0018-0021P (no rapid insulin or carbs) can be used for glucose-only baselines, but not
    for models that need meals or insulin.
-4. **Fit `tau_insulin` and `tau_carbs` per patient** on the training period, by forecast error
+3. **Fit `tau_insulin` and `tau_carbs` per patient** on the training period, by forecast error
    (a grid of e.g. 30-90 min for insulin and 20-60 min for carbs is enough).
-5. **Add the glucose effect** on top of the state: the Medtronic Bolus Wizard columns give each
+4. **Add the glucose effect** on top of the state: the Medtronic Bolus Wizard columns give each
    patient's insulin sensitivity and carb ratio, a starting point for the twin's parameters.
-6. **Packaging**: decide how other people get the event tables (build them in a container on
+5. **Packaging**: decide how other people get the event tables (build them in a container on
    first start, or ship a small demo subset).
-7. **Timing evidence for the report**: run a long replay at a few speeds with QoS 1 and QoS 0
+6. **Timing evidence for the report**: run a long replay at a few speeds with QoS 1 and QoS 0
    and keep the lateness summary. Heart rate is the busiest signal.
-8. **Finish the data clean-up** listed as "not handled yet" in `data/README.md`: device clock
+7. **Finish the data clean-up** listed as "not handled yet" in `data/README.md`: device clock
    changes, daylight-saving switches, clock alignment between devices, and Fitbit non-wear.
-9. Look into the 3 Medtronic patients whose insulin on board does not match the pump's estimate.
+8. Look into the 3 Medtronic patients whose insulin on board does not match the pump's estimate.
 
 ## ML forecasting: what to pay attention to
 

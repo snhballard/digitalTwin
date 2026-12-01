@@ -21,6 +21,7 @@ own container (Step 6).
 ```
 hupa/<patient>/<signal>        raw sensor readings, published by the replayer
 twin/<patient>/state           derived state, published by the twin
+twin/<patient>/forecast        glucose forecast, range and low alert, published by the twin
 ```
 
 - `<patient>` is the folder name, e.g. `HUPA0004P`.
@@ -31,8 +32,8 @@ twin/<patient>/state           derived state, published by the twin
 - Names are lower case with underscores, no spaces, no leading slash.
 
 Reserved for later (not yet defined, do not use for anything else):
-`twin/<patient>/forecast` and `twin/<patient>/alert` for the ML results, and `replay/...`
-for replay control and status.
+`twin/<patient>/alert` for alerts sent elsewhere (the dashboard reads the alert from the
+forecast), and `replay/...` for replay control and status.
 
 Useful subscriptions: `hupa/#` (everything), `hupa/HUPA0004P/#` (one patient),
 `hupa/+/glucose` (glucose of all patients), `twin/+/state` (all twin states).
@@ -174,8 +175,37 @@ in `replay.py`). The payload is the dict returned by `PatientState.snapshot()`, 
 ```
 
 State messages **are retained**, so a dashboard that connects late immediately gets the
-latest state. ML results will be added as new fields or on the reserved topics above, once
-that design is agreed.
+latest state.
+
+## Twin output: `twin/<patient>/forecast`
+
+Published by the twin right after each state message, **retained**, for patients with a trained
+model (`ml/models/<patient>.json`, written by `python3 -m ml.train`; the twin loads them at
+start). The model is the age-aware shrinkage of `ml/model.py`. A real HUPA0004P message,
+shortened to two of the eight levels and one horizon, numbers rounded:
+
+```json
+{"patient": "HUPA0004P", "time": "2018-07-18T02:22:00", "model": "shrink-v1",
+ "trained_until": "2018-07-17T09:13:18", "in_training_period": false,
+ "last": 393.0, "glucose_age_min": 416.0,
+ "levels": [0.05, 0.1], "default_level": 0.05, "alert": true,
+ "forecasts": [{"horizon": 30, "time": "2018-07-18T02:52:00", "value": 168.3,
+                "low": {"0.05": 52.5, "0.1": 56.2}, "high": {"0.05": 278.8, "0.1": 248.0},
+                "alert": true}],
+ "level_stats": {"0.05": {"30": {"lows": 79, "alerts": 528, "caught": 75, "forecasts": 682,
+                                  "recall": 0.949, "precision": 0.142, "flagged": 0.774}}}}
+```
+
+- `last`, `glucose_age_min`: the latest known glucose and its age, the same as in the state.
+- `levels`: the lower-tail levels the model offers. At level L the range runs from `low[L]`
+  to `high[L]`, the L and 1 - L quantiles of the model's training errors for readings this old
+  (level 0.05 = a 90% band). Keys are the level as text.
+- A **low alert** at level L means `low[L] < 70`: roughly, at least an L chance of a low.
+  `alert` (per horizon and overall) is at `default_level`; a consumer may pick another level.
+- `level_stats`: what each level achieved on this patient's training period, per horizon
+  (`recall` = share of lows caught, `precision` = share of alerts that were real lows,
+  `flagged` = share of forecasts with an alert). `null` when there was nothing to count.
+- `in_training_period`: the model has seen this time. Replay from `trained_until` for a fair test.
 
 ### How the twin service behaves (`twin/service.py`)
 
@@ -204,7 +234,8 @@ that design is agreed.
 
 Browsers cannot open raw MQTT over TCP, so the broker also listens for **MQTT over WebSockets
 on port 9001**. The page subscribes to `twin/+/state` (to list patients and get the retained
-latest state) and to `hupa/<patient>/<signal>` for `glucose`, `glucose_scan`, `bolus`, `carbs`
+latest state), `twin/+/forecast` (forecast line, band and low alerts, at the level the user
+picks on a slider; default `default_level`) and to `hupa/<patient>/<signal>` for `glucose`, `glucose_scan`, `bolus`, `carbs`
 and `steps`. It does not subscribe to `heart_rate` (about 3600 messages per second at 3600x).
 A `seq` lower than the previous one starts a new replay run and clears the trace.
 
@@ -213,4 +244,5 @@ A `seq` lower than the previous one starts a new replay run and clears the trace
 ```
 docker compose exec broker mosquitto_sub -t 'hupa/#' -v
 docker compose exec broker mosquitto_sub -t 'twin/+/state' -v
+docker compose exec broker mosquitto_sub -t 'twin/+/forecast' -v
 ```
