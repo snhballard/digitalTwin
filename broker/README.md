@@ -200,6 +200,14 @@ that design is agreed.
 | Binary formats (Protobuf, Avro) | JSON can be read directly with `mosquitto_sub`, which helps debugging, and the message volume is small enough |
 | Merge raw and derived data in one namespace | `hupa/` is raw input and `twin/` is derived output, so a consumer can tell at a glance what it is reading |
 
+## Dashboard (`dashboard/index.html`)
+
+Browsers cannot open raw MQTT over TCP, so the broker also listens for **MQTT over WebSockets
+on port 9001**. The page subscribes to `twin/+/state` (to list patients and get the retained
+latest state) and to `hupa/<patient>/<signal>` for `glucose`, `glucose_scan`, `bolus`, `carbs`
+and `steps`. It does not subscribe to `heart_rate` (about 3600 messages per second at 3600x).
+A `seq` lower than the previous one starts a new replay run and clears the trace.
+
 ## Quick check
 
 ```

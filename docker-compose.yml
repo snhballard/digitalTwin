@@ -3,6 +3,7 @@ services:
     image: eclipse-mosquitto:2
     ports:
       - "1883:1883"
+      - "9001:9001"   # WebSockets, for the dashboard
     volumes:
       - ./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
 
@@ -14,6 +15,16 @@ services:
     depends_on:
       - broker
     restart: unless-stopped
+
+  # Static page; the browser subscribes to the broker itself. Open http://localhost:8080
+  dashboard:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./dashboard:/usr/share/nginx/html:ro
+    depends_on:
+      - broker
 
   # Not started by `docker compose up`. Run it on demand, with the patient and options as arguments:
   #   docker compose run --rm replayer HUPA0004P --speed 3600

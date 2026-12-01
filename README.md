@@ -24,7 +24,7 @@ flowchart LR
     ev -->|replayer/publisher.py| mq((Mosquitto broker))
     mq -->|hupa/patient/signal| tw[twin/service.py]
     tw -->|twin/patient/state| mq
-    mq -.->|planned| dash[dashboard]
+    mq -->|WebSockets| dash[dashboard]
     mq -.->|planned| ml[ML forecast]
 ```
 
@@ -72,7 +72,7 @@ digitalTwin/
 │   ├── test_service.py
 │   └── Dockerfile
 ├── ml/                        # not started
-├── dashboard/                 # not started
+├── dashboard/                 # one-page live dashboard (index.html)
 └── report/
 ```
 
@@ -89,11 +89,15 @@ pip install -r requirements.txt
 python notebooks/loader.py
 ```
 
-**2. Start the broker and the twin.**
+**2. Start the broker, the twin and the dashboard.**
 
 ```bash
-docker compose up -d --build broker twin
+docker compose up -d --build broker twin dashboard
 ```
+
+Open http://localhost:8080 (add `?patient=HUPA0004P` to pick a patient; otherwise it follows
+the first one the twin reports). Keep it open before the replay starts: raw readings are not
+retained, so the glucose trace only shows what arrived while the page was open.
 
 **3. Watch what the twin publishes** (in a second terminal).
 
@@ -108,10 +112,17 @@ are not retained, so anything sent while the twin is not listening is lost.
 docker compose run --rm replayer HUPA0004P --speed 3600
 ```
 
-`--speed 3600` is one hour of data per second. You should see state snapshots appear in the
-terminal from step 3. To watch the raw readings instead: `mosquitto_sub -t 'hupa/#' -v`.
+`--speed 3600` is one hour of data per second. The dashboard and the terminal from step 3
+update as the messages arrive. To watch the raw readings instead: `mosquitto_sub -t 'hupa/#' -v`.
+For a short demo, replay part of a patient, e.g.
+`docker compose run --rm replayer HUPA0007P --start 2018-09-24T00:00 --end 2018-09-25T13:00 --speed 3600`
+(about 40 s; open `?patient=HUPA0007P`).
 
 **5. Stop everything:** `docker compose down`.
+
+If `docker compose up` fails with `port is already allocated` or `address already in use`,
+something else uses port 1883, 9001 or 8080, often a local `mosquitto` or
+`python -m http.server` started outside Docker. Stop it (`lsof -i :1883` shows which process).
 
 ### Replayer options
 
@@ -136,6 +147,7 @@ The broker must still be running (`docker compose up -d broker`).
 
 ```bash
 python -m twin.service                                  # the twin
+(cd dashboard && python3 -m http.server 8080)           # the dashboard, http://localhost:8080
 python -m replayer.publisher HUPA0004P --speed 3600     # the replayer
 python -m replayer.replay HUPA0004P --speed 3600        # in-process replay, no broker
 python -m pytest twin replayer                          # tests
@@ -191,14 +203,14 @@ through messages and through the in-process replay and checks the snapshots are 
 | 2. Historical replay | Done. Per-signal topics on Mosquitto, configurable speed, timing reported. Periodic or event-based documented per signal in `broker/README.md` |
 | 3. Representation model | State model implemented and fed only from the broker. Still to write for the report: the entities, relations and transitions, and the alternatives considered. A replay starts from an empty state (warm-up) |
 | 4. Machine learning | Not started. Baselines and the time-based split first |
-| 5. Visualisation | Not started |
-| 6. Docker | Broker, twin and replayer run in containers. The event tables must be built first (see Quick start). Dashboard and ML to be added |
+| 5. Visualisation | Live dashboard (`dashboard/index.html`): latest glucose and its age, insulin and carbs on board, pump state, a 12 h trace with boluses and meals, and time in range. Fed only from the broker |
+| 6. Docker | Broker, twin and replayer run in containers. The event tables must be built first (see Quick start). Dashboard served by nginx. ML to be added |
 | Report | Fidelity evidence so far: the pump comparison and the broker-equals-in-process test. Drift, limitations and division of work still to write |
 
 ## Next steps
 
-1. **Dashboard** on `twin/<patient>/state`, plus the raw glucose topic for the trace. It must
-   update while the replay runs.
+1. **Dashboard: add the forecast and alerts** once `twin/<patient>/forecast` is defined. The
+   chart already leaves room to the right of "now" for the forecast line.
 2. **ML forecasting**: baselines and the time-based split offline, then run the model inside the
    twin and publish the result on `twin/<patient>/forecast` (reserved in `broker/README.md`).
 3. **Pick the patient set.** Use the loader's per-patient flags. HUPA0009P has no glucose and
