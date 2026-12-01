@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glucose Twin Dashboard</title>
+<!-- Subscribes to the broker over WebSockets (port 9001). Topics: broker/README.md -->
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#667085; --line:#d0d5dd;
+          --low:#c62828; --ok:#2e7d32; --high:#b26a00; --band:#e8f5e9; --accent:#1e5fb4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171c; --card:#1d2128; --ink:#e6e8eb; --muted:#98a2b3; --line:#344054;
+            --low:#ef5350; --ok:#66bb6a; --high:#ffb74d; --band:#1f3324; --accent:#64a0f0; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.4 system-ui, sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:12px 16px;
+           border-bottom:1px solid var(--line); background:var(--card); }
+  header h1 { font-size:17px; margin:0 auto 0 0; }
+  #clock { font-variant-numeric:tabular-nums; font-weight:600; }
+  #conn { font-size:13px; color:var(--muted); }
+  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:12px; }
+  .banner { padding:10px 14px; border-radius:8px; font-weight:600; display:none; }
+  .banner.show { display:block; }
+  .banner.low { background:var(--low); color:#fff; }
+  .banner.high { background:var(--high); color:#fff; }
+  .banner.stale { background:var(--card); border:2px solid var(--high); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .tile .k { font-size:13px; color:var(--muted); }
+  .tile .v { font-size:28px; font-weight:650; font-variant-numeric:tabular-nums; }
+  .tile .s { font-size:13px; color:var(--muted); }
+  .low { color:var(--low); } .ok { color:var(--ok); } .high { color:var(--high); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .card h2 { font-size:14px; margin:0 0 8px; color:var(--muted); font-weight:600; }
+  svg { width:100%; height:auto; display:block; }
+  svg text { fill:var(--muted); font-size:12px; }
+  .tir { display:flex; height:22px; border-radius:4px; overflow:hidden; }
+  .tir div { height:100%; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Glucose twin</h1>
+  <label>Patient <select id="patient"><option value="">waiting for the twin…</option></select></label>
+  <span id="clock">–</span>
+  <span id="conn">connecting…</span>
+</header>
+<main>
+  <div id="banner" class="banner" role="alert"></div>
+  <div class="tiles">
+    <div class="tile"><div class="k">Glucose (latest known)</div><div class="v" id="g">–</div><div class="s" id="gs">mg/dL</div></div>
+    <div class="tile"><div class="k">Insulin on board</div><div class="v" id="iob">–</div><div class="s" id="iobs">U</div></div>
+    <div class="tile"><div class="k">Carbs on board</div><div class="v" id="cob">–</div><div class="s">g</div></div>
+    <div class="tile"><div class="k">Pump</div><div class="v" id="pump">–</div><div class="s" id="pumps">basal U/h</div></div>
+    <div class="tile"><div class="k">Activity</div><div class="v" id="steps">–</div><div class="s">steps/min (Fitbit)</div></div>
+  </div>
+  <div class="card">
+    <h2>Last 12 hours: glucose by measurement time, boluses ▲ and meals ●. Dashed line: now</h2>
+    <svg id="chart" viewBox="0 0 1000 320" aria-label="Glucose trace"></svg>
+    <div class="legend"><span>— Libre (15 min)</span><span>○ scan</span><span>shaded: target 70–180 mg/dL</span></div>
+  </div>
+  <div class="card">
+    <h2 id="tirh">Time in range (this replay)</h2>
+    <div class="tir" id="tir"></div>
+    <div class="legend" id="tirl"></div>
+  </div>
+</main>
+<script>
+const LOW = 70, HIGH = 180, STALE_MIN = 60, WINDOW_H = 12, GAP_MIN = 45;
+const SIGNALS = ['glucose', 'glucose_scan', 'bolus', 'carbs', 'steps'];
+const $ = id => document.getElementById(id);
+const H = 3600e3;
+// Timestamps have no time zone; Date.parse reads them all as local time, consistently.
+const t = iso => Date.parse(iso);
+
+let patient = new URLSearchParams(location.search).get('patient');
+let s = fresh();
+const states = {}; // latest twin state of every patient (retained, so known right after connecting)
+function fresh() { return { state: null, now: 0, seq: 0, glucose: [], scans: [], bolus: [], carbs: [], steps: null }; }
+
+const client = mqtt.connect(`ws://${location.hostname || 'localhost'}:9001`);
+client.on('connect', () => { $('conn').textContent = 'live'; client.subscribe('twin/+/state'); if (patient) watch(patient); });
+client.on('close', () => { $('conn').textContent = 'disconnected, retrying…'; });
+
+function watch(p) {
+  if (patient && patient !== p) client.unsubscribe(SIGNALS.map(x => `hupa/${patient}/${x}`));
+  patient = p; s = fresh();
+  if (states[p]) { s.state = states[p]; s.now = t(states[p].time); }
+  client.subscribe(SIGNALS.map(x => `hupa/${p}/${x}`));
+  history.replaceState(null, '', `?patient=${p}`);
+  addPatient(p); $('patient').value = p; draw();
+}
+function addPatient(p) {
+  const sel = $('patient');
+  if ([...sel.options].some(o => o.value === p)) return;
+  if (sel.options[0].value === '') sel.remove(0);
+  sel.add(new Option(p, p));
+}
+$('patient').onchange = e => watch(e.target.value);
+
+client.on('message', (topic, buf) => {
+  const [ns, p, signal] = topic.split('/');
+  const m = JSON.parse(buf);
+  addPatient(p);
+  if (ns === 'twin') states[p] = m;
+  if (!patient) watch(p);
+  if (p !== patient) return;
+  if (ns === 'twin') { s.state = m; s.now = Math.max(s.now, t(m.time)); }
+  else {
+    if (m.seq < s.seq) { const st = s.state; s = fresh(); s.state = st; } // a new replay run
+    s.seq = m.seq;
+    s.now = Math.max(s.now, t(m.available_at));
+    const point = { t: t(m.timestamp), v: m.value };
+    if (signal === 'glucose') s.glucose.push(point);
+    else if (signal === 'glucose_scan') s.scans.push(point);
+    else if (signal === 'bolus') s.bolus.push(point);
+    else if (signal === 'carbs') s.carbs.push(point);
+    else if (signal === 'steps') s.steps = m.value;
+  }
+  if (!pending) { pending = true; requestAnimationFrame(draw); } // at high replay speed, draw once per frame
+});
+let pending = false;
+
+const fmt = (v, d = 0) => v == null ? '–' : (+v).toFixed(d);
+const range = g => g < LOW ? 'low' : g > HIGH ? 'high' : 'ok';
+const clock = ms => new Date(ms).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+function draw() {
+  pending = false;
+  const st = s.state;
+  $('clock').textContent = s.now ? clock(s.now) : '–';
+  $('steps').textContent = fmt(s.steps);
+  let age = null;
+  if (st && st.glucose != null) {
+    age = st.glucose_age_min + (s.now - t(st.time)) / 60e3; // age at the replay clock, not at the last state
+    $('g').textContent = fmt(st.glucose); $('g').className = 'v ' + range(st.glucose);
+    $('gs').textContent = `mg/dL, measured ${age < 90 ? fmt(age) + ' min' : fmt(age / 60, 1) + ' h'} ago`;
+  }
+  if (st) {
+    $('iob').textContent = fmt(st.iob, 1);
+    $('iobs').textContent = `U: bolus ${fmt(st.iob_bolus, 1)}, basal ${fmt(st.iob_basal, 1)}, long ${fmt(st.iob_long, 1)}`;
+    $('cob').textContent = fmt(st.cob);
+    $('pump').textContent = st.suspended ? 'Suspended' : st.basal_rate == null ? 'No pump' : fmt(st.basal_rate, 2);
+    $('pump').className = 'v' + (st.suspended ? ' low' : '');
+    $('pumps').textContent = st.temp_basal != null ? `temp basal ${st.temp_basal}%` : 'basal U/h';
+  }
+  const b = $('banner');
+  if (st && st.glucose != null && st.glucose < LOW) { b.className = 'banner show low'; b.textContent = `LOW: ${st.glucose} mg/dL. Treat with fast carbs and re-check.`; }
+  else if (st && st.glucose != null && st.glucose > HIGH) { b.className = 'banner show high'; b.textContent = `HIGH: ${st.glucose} mg/dL. Check insulin on board before correcting.`; }
+  else b.className = 'banner';
+  if (age != null && age > STALE_MIN && !b.className.includes('show')) {
+    b.className = 'banner show stale'; b.textContent = `Glucose is ${fmt(age / 60, 1)} h old: scan the sensor to see the current value.`;
+  }
+  chart(); tir();
+}
+
+function chart() {
+  const W = 1000, Ht = 320, L = 40, R = 10, T = 22, B = 26, x1 = s.now || Date.now(), x0 = x1 - WINDOW_H * H;
+  const X = ms => L + (ms - x0) / (x1 + H / 2 - x0) * (W - L - R);
+  const Y = g => T + (1 - (Math.min(Math.max(g, 40), 400) - 40) / 360) * (Ht - T - B);
+  const inWin = a => a.filter(p => p.t >= x0 && p.t <= x1);
+  let o = `<rect x="${L}" y="${Y(HIGH)}" width="${W - L - R}" height="${Y(LOW) - Y(HIGH)}" fill="var(--band)"/>`;
+  for (const g of [LOW, HIGH, 300]) o += `<text x="${L - 6}" y="${Y(g) + 4}" text-anchor="end">${g}</text>`;
+  for (let h = Math.ceil(x0 / (2 * H)) * 2 * H; h <= x1; h += 2 * H)
+    o += `<line x1="${X(h)}" x2="${X(h)}" y1="${T}" y2="${Ht - B}" stroke="var(--line)"/><text x="${X(h)}" y="${Ht - 8}" text-anchor="middle">${new Date(h).getHours()}:00</text>`;
+  // Break the line at gaps: no interpolation between readings that are far apart
+  const g = [...inWin(s.glucose)].sort((a, b) => a.t - b.t);
+  let d = '';
+  g.forEach((p, i) => { d += (i && p.t - g[i - 1].t <= GAP_MIN * 60e3 ? 'L' : 'M') + X(p.t).toFixed(1) + ',' + Y(p.v).toFixed(1); });
+  o += `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2"/>`;
+  for (const p of inWin(s.scans)) o += `<circle cx="${X(p.t)}" cy="${Y(p.v)}" r="3.5" fill="none" stroke="var(--accent)" stroke-width="1.5"/>`;
+  for (const p of inWin(s.bolus)) o += `<path d="M${X(p.t) - 6},${Ht - B} l6,-11 l6,11z" fill="var(--high)"/><text x="${X(p.t)}" y="${Ht - B - 14}" text-anchor="middle">${fmt(p.v, 1)}U</text>`;
+  for (const p of inWin(s.carbs)) o += `<circle cx="${X(p.t)}" cy="${T - 6}" r="5" fill="var(--ok)"/><text x="${X(p.t) + 8}" y="${T - 2}">${fmt(p.v)}g</text>`;
+  o += `<line x1="${X(x1)}" x2="${X(x1)}" y1="${T}" y2="${Ht - B}" stroke="var(--ink)" stroke-dasharray="4 4"/>`;
+  $('chart').innerHTML = o;
+}
+
+function tir() {
+  const v = s.glucose.map(p => p.v), n = v.length;
+  if (!n) { $('tir').innerHTML = ''; $('tirl').textContent = 'No glucose yet.'; return; }
+  const pct = f => 100 * v.filter(f).length / n;
+  const parts = [['Below 70', pct(g => g < LOW), 'var(--low)'], ['70–180', pct(g => g >= LOW && g <= HIGH), 'var(--ok)'], ['Above 180', pct(g => g > HIGH), 'var(--high)']];
+  $('tirh').textContent = `Time in range (this replay, ${n} Libre readings)`;
+  $('tir').innerHTML = parts.map(([, p, c]) => `<div style="width:${p}%;background:${c}"></div>`).join('');
+  $('tirl').innerHTML = parts.map(([k, p]) => `<span>${k}: ${p.toFixed(0)}%</span>`).join('');
+}
+draw();
+</script>
+</body>
+</html>
