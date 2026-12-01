@@ -12,6 +12,12 @@ on each patient's training period only: the first --train-frac of the span of th
 glucose, the same split as ml/evaluate.py. At each training target the latest reading is the one a
 live system knew then (available_at <= forecast time), so the fit sees the same staleness as live use.
 
+Alongside the forecast it stores how far it typically misses: quantiles of the training error
+(target - forecast) per horizon and per age of the latest reading, since an old reading gives a
+wider range. A low alert fires when the low end of that range is below 70 mg/dL; how far into
+the tail that end sits (`alert_level`) is chosen per horizon on the training period by F1 on
+catching readings below 70. See ml/model.py and ml/alerts.py.
+
 Needs only glucose, so it works for every patient with Libre historic readings (also Roche and pen
 patients). The JSON also records the training error per horizon, which the live twin can compare
 with its running error to detect drift. Retrain by running this again, then restart the twin.
@@ -23,12 +29,18 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ml.baselines import fit_shrink_tau, shrink
+from ml.baselines import AGE_BINS, fit_shrink_tau, shrink
+from ml.model import LOW, ShrinkModel
 
 ROOT = Path(__file__).resolve().parents[1]
 HORIZONS = (30, 60)
 MIN_READINGS = 200      # about two days of 15-minute readings in the training period
 MODEL_NAME = "shrink-v1"
+LEVELS = (0.05, 0.1, 0.2, 0.3)          # lower-tail levels offered for the range and the alert
+QUANTILES = sorted({*LEVELS, *(round(1 - q, 6) for q in LEVELS), 0.5})
+AGE_EDGES = AGE_BINS[1:-1]              # minutes; bins [0, 30), [30, 60), ..., [240, inf)
+MIN_BIN_ROWS = 30                       # fewer training errors in an age bin: use the whole horizon
+DEFAULT_LEVEL = 0.1                     # when the training period has no lows to choose by
 
 
 def read_glucose(path, chunksize=500_000):
@@ -73,6 +85,52 @@ def training_rows(readings, targets, horizons=HORIZONS):
     return pd.concat(frames, ignore_index=True)
 
 
+def error_quantiles(rows, mean, tau, horizons=HORIZONS):
+    """Quantiles of the training error (target - forecast) per horizon and age-of-reading bin.
+
+    A bin with fewer than MIN_BIN_ROWS errors uses the whole horizon. Splitting further by the
+    latest glucose level was tried and gave no better alerts: too few training lows per bin.
+    """
+    err = rows["target"].to_numpy() - shrink(rows["last"], rows["glucose_age_min"],
+                                             rows["horizon"], mean, tau)
+    age, hz = rows["glucose_age_min"].to_numpy(), rows["horizon"].to_numpy()
+    edges = [0, *AGE_EDGES, np.inf]
+    by_horizon = {}
+    for h in horizons:
+        in_h = hz == h
+        overall = np.quantile(err[in_h], QUANTILES)
+        bins = []
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            m = in_h & (age >= lo) & (age < hi)
+            q = np.quantile(err[m], QUANTILES) if m.sum() >= MIN_BIN_ROWS else overall
+            bins.append({f"{level:g}": float(v) for level, v in zip(QUANTILES, q)})
+        by_horizon[str(h)] = bins
+    return {"age_edges": list(AGE_EDGES), "by_horizon": by_horizon}
+
+
+def alert_scores(model, rows, level):
+    """(true positives, alerts, lows) of the low alert at `level` on the given rows."""
+    alert = np.array([model.low_alert(r.last, r.glucose_age_min, r.horizon, level)
+                      for r in rows.itertuples(index=False)], dtype=bool)
+    low = rows["target"].to_numpy() < LOW
+    return int((alert & low).sum()), int(alert.sum()), int(low.sum())
+
+
+def choose_alert_level(model, rows, levels=LEVELS):
+    """Per horizon, the level with the best F1 for catching readings below LOW (training rows)."""
+    chosen = {}
+    for h in model.horizons:
+        d = rows[rows["horizon"] == h]
+        best, best_f1 = DEFAULT_LEVEL, -1.0
+        for level in levels:
+            tp, alerts, lows = alert_scores(model, d, level)
+            f1 = 2 * tp / (alerts + lows) if alerts + lows else 0.0
+            if lows and f1 > best_f1:
+                best, best_f1 = level, f1
+        chosen[str(h)] = best
+    return chosen
+
+
 def train_patient(readings, train_frac=0.7, horizons=HORIZONS):
     """Return the model dict for one patient, or None if there is too little training data."""
     hist = readings[readings["signal"] == "glucose"]
@@ -93,9 +151,15 @@ def train_patient(readings, train_frac=0.7, horizons=HORIZONS):
     err = (shrink(rows["last"], rows["glucose_age_min"], rows["horizon"], mean, tau)
            - rows["target"].to_numpy())
     train_mae = {str(h): float(np.abs(err[(rows["horizon"] == h).to_numpy()]).mean()) for h in horizons}
-    return {"model": MODEL_NAME, "mean": mean, "tau": float(tau), "horizons": list(horizons),
-            "trained_until": split.isoformat(), "train_frac": train_frac,
-            "n_train_readings": int(len(train)), "train_mae": train_mae}
+    out = {"model": MODEL_NAME, "mean": mean, "tau": float(tau), "horizons": list(horizons),
+           "trained_until": split.isoformat(), "train_frac": train_frac,
+           "n_train_readings": int(len(train)), "train_mae": train_mae,
+           "error_quantiles": error_quantiles(rows, mean, tau, horizons)}
+    model = ShrinkModel.from_dict({"patient": "", **out})
+    out["alert_level"] = choose_alert_level(model, rows)
+    out["train_lows"] = {str(h): int((rows.loc[rows["horizon"] == h, "target"] < LOW).sum())
+                         for h in horizons}
+    return out
 
 
 def main():
@@ -119,8 +183,10 @@ def main():
             continue
         (a.models_dir / f"{patient}.json").write_text(json.dumps({"patient": patient, **model}, indent=2))
         mae = ", ".join(f"+{h} min {v:.1f}" for h, v in model["train_mae"].items())
+        levels = ", ".join(f"+{h} min {v:g}" for h, v in model["alert_level"].items())
         print(f"{patient}: mean {model['mean']:.0f} mg/dL, tau {model['tau']:.0f} min, "
-              f"trained until {model['trained_until'][:16]}, training MAE {mae}", flush=True)
+              f"trained until {model['trained_until'][:16]}, training MAE {mae}, "
+              f"alert level {levels}", flush=True)
     print(f"\nSaved to {a.models_dir}. Replay each patient from its 'trained until' time, e.g.\n"
           f"  docker compose run --rm replayer <patient> --speed 3600 --start <trained until>")
 
