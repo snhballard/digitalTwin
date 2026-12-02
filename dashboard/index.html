@@ -144,6 +144,9 @@ client.on('message', (topic, buf) => {
   else if (ns === 'twin') { s.state = m; s.now = Math.max(s.now, t(m.time)); }
   else {
     if (m.seq < s.seq) { const st = s.state; s = fresh(); s.state = st; } // a new replay run
+    // First sensor message since the page opened: the clock follows this replay, not the retained
+    // state, which may be from an earlier run that ended later (else the chart shows an empty window)
+    else if (!s.seq) s.now = 0;
     s.seq = m.seq;
     s.now = Math.max(s.now, t(m.available_at));
     const point = { t: t(m.timestamp), v: m.value };
