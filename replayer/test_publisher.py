@@ -3,7 +3,7 @@ import json
 import pandas as pd
 import pytest
 
-from replayer.publisher import make_message, select, stream
+from replayer.publisher import Pause, make_message, select, stream
 
 
 def events():
@@ -63,4 +63,33 @@ def test_stream_keeps_the_schedule_without_drift():
     assert count == 3 and len(sent) == 3
     # due offsets (s) with speed 60: 0, 1 (60 s), 10 (600 s). Overshoot must not accumulate.
     assert late[-1] == pytest.approx(0.001, abs=1e-6)
-    assert sum(slept) == pytest.approx(10.0, abs=0.01)
+    assert now[0] - 100.0 == pytest.approx(10.0, abs=0.01)   # the run took 10 s in total
+
+def test_pause_shifts_the_schedule():
+    """Time spent paused is added to every later due time: nothing is published while paused,
+    and the replay does not rush to catch up afterwards."""
+    ev, _ = select(events(), "available_at")
+    now, sent = [100.0], []
+    pause = Pause(clock=lambda: now[0])
+
+    def sleep(d):
+        now[0] += d
+
+    def publish(topic, payload):
+        sent.append((topic, now[0]))
+        if len(sent) == 1:           # pause for 30 s right after the first message
+            pause.set(True)
+            now[0] += 30
+            pause.set(False)
+
+    _, _, late = stream(ev, "P", publish, speed=60, clock=lambda: now[0], sleep=sleep, pause=pause)
+    # due offsets (s) with speed 60: 0, 1, 10, each later one shifted by the 30 s pause
+    assert [t for _, t in sent] == pytest.approx([100.0, 131.0, 140.0])
+    assert max(late) == pytest.approx(0.0, abs=1e-9)
+    assert pause.total == pytest.approx(30.0)
+
+
+def test_pause_set_reports_changes_only():
+    pause = Pause(clock=lambda: 0.0)
+    assert pause.set(True) and not pause.set(True)
+    assert pause.set(False) and not pause.set(False)

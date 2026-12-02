@@ -20,6 +20,9 @@
   header h1 { font-size:17px; margin:0 auto 0 0; }
   #clock { font-variant-numeric:tabular-nums; font-weight:600; }
   #conn { font-size:13px; color:var(--muted); }
+  #play { font:inherit; min-width:9em; padding:3px 12px; border-radius:6px; border:1px solid var(--line);
+          background:var(--card); color:var(--ink); cursor:pointer; }
+  #play:disabled { color:var(--muted); cursor:default; }
   main { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:12px; }
   .banner { padding:10px 14px; border-radius:8px; font-weight:600; display:none; }
   .banner.show { display:block; }
@@ -52,6 +55,7 @@
   <h1>Glucose twin</h1>
   <label>Patient <select id="patient"><option value="">waiting for the twin…</option></select></label>
   <span id="clock">–</span>
+  <button id="play" type="button" disabled title="Pause or resume the replay of this patient">No replay running</button>
   <span id="conn">connecting…</span>
 </header>
 <main>
@@ -102,6 +106,7 @@ const states = {}; // latest twin state of every patient (retained, so known rig
 const forecastsLatest = {}; // latest forecast of every patient (retained)
 // The level is the lower tail of the forecast's past errors: level 0.1 = 10th-90th percentile
 // band, and "alert" = the band's low end is below 70 (roughly: at least a 10% chance of a low).
+let replay = null; // latest replay/<patient>/status (retained): playing, paused, finished or stopped
 let level = localStorage.getItem('level') ? +localStorage.getItem('level') : null; // null = model default
 function fresh() { return { state: null, now: 0, seq: 0, glucose: [], scans: [], bolus: [], carbs: [], steps: null, forecasts: [] }; }
 
@@ -110,11 +115,11 @@ client.on('connect', () => { $('conn').textContent = 'live'; client.subscribe(['
 client.on('close', () => { $('conn').textContent = 'disconnected, retrying…'; });
 
 function watch(p) {
-  if (patient && patient !== p) client.unsubscribe(SIGNALS.map(x => `hupa/${patient}/${x}`));
-  patient = p; s = fresh();
+  if (patient && patient !== p) client.unsubscribe([...SIGNALS.map(x => `hupa/${patient}/${x}`), `replay/${patient}/status`]);
+  patient = p; s = fresh(); replay = null; showReplay();
   if (states[p]) { s.state = states[p]; s.now = t(states[p].time); }
   if (forecastsLatest[p]) { s.forecasts.push(forecastsLatest[p]); setupLevels(forecastsLatest[p]); }
-  client.subscribe(SIGNALS.map(x => `hupa/${p}/${x}`));
+  client.subscribe([...SIGNALS.map(x => `hupa/${p}/${x}`), `replay/${p}/status`]);
   history.replaceState(null, '', `?patient=${p}`);
   addPatient(p); $('patient').value = p; draw();
 }
@@ -126,9 +131,23 @@ function addPatient(p) {
 }
 $('patient').onchange = e => watch(e.target.value);
 
+// Play/pause controls the replayer itself (replay/<patient>/control), so the twin pauses too
+function showReplay() {
+  const st = replay && replay.state, b = $('play');
+  b.disabled = st !== 'playing' && st !== 'paused';
+  b.textContent = st === 'playing' ? '⏸ Pause' : st === 'paused' ? '▶ Resume' : 'No replay running';
+}
+$('play').onclick = () => {
+  if (!patient || !replay) return;
+  const command = replay.state === 'paused' ? 'resume' : 'pause';
+  client.publish(`replay/${patient}/control`, JSON.stringify({ command }), { qos: 1 });
+  $('play').disabled = true;   // re-enabled when the replayer confirms on its status topic
+};
+
 client.on('message', (topic, buf) => {
   const [ns, p, signal] = topic.split('/');
   const m = JSON.parse(buf);
+  if (ns === 'replay') { if (p === patient) { replay = m; showReplay(); } return; }
   addPatient(p);
   if (ns === 'twin' && signal === 'forecast') forecastsLatest[p] = m;
   else if (ns === 'twin') states[p] = m;
