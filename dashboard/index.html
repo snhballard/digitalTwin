@@ -20,9 +20,14 @@
   header h1 { font-size:17px; margin:0 auto 0 0; }
   #clock { font-variant-numeric:tabular-nums; font-weight:600; }
   #conn { font-size:13px; color:var(--muted); }
-  #play { font:inherit; min-width:9em; padding:3px 12px; border-radius:6px; border:1px solid var(--line);
-          background:var(--card); color:var(--ink); cursor:pointer; }
-  #play:disabled { color:var(--muted); cursor:default; }
+  .charthead { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px; }
+  .card .charthead h2 { margin:0 auto 0 0; }
+  .charthead button { font:inherit; font-size:14px; padding:3px 12px; border-radius:6px; border:1px solid var(--line);
+                      background:var(--card); color:var(--ink); cursor:pointer; }
+  .charthead button:disabled { color:var(--muted); cursor:default; }
+  #play { min-width:9em; }
+  #chart { cursor:grab; touch-action:pan-y; user-select:none; }
+  #chart.dragging { cursor:grabbing; }
   main { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:12px; }
   .banner { padding:10px 14px; border-radius:8px; font-weight:600; display:none; }
   .banner.show { display:block; }
@@ -55,7 +60,6 @@
   <h1>Glucose twin</h1>
   <label>Patient <select id="patient"><option value="">waiting for the twin…</option></select></label>
   <span id="clock">–</span>
-  <button id="play" type="button" disabled title="Pause or resume the replay of this patient">No replay running</button>
   <span id="conn">connecting…</span>
 </header>
 <main>
@@ -81,9 +85,13 @@
     <div class="note warn" id="insample"></div>
   </div>
   <div class="card">
-    <h2>Last 12 hours: glucose by measurement time, boluses ▲ and meals ●. Dashed line: now</h2>
+    <div class="charthead">
+      <h2 id="charth">Last 12 hours</h2>
+      <button id="live" type="button" disabled title="Jump back to the latest data">Live</button>
+      <button id="play" type="button" disabled title="Pause or resume the replay of this patient">No replay running</button>
+    </div>
     <svg id="chart" viewBox="0 0 1000 320" aria-label="Glucose trace"></svg>
-    <div class="legend"><span>— Libre (15 min)</span><span>○ scan</span><span>shaded: target 70–180 mg/dL</span>
+    <div class="legend"><span>Drag the chart to look back</span><span>— Libre (15 min)</span><span>○ scan</span><span>shaded: target 70–180 mg/dL</span>
       <span>- - forecast, with its band</span><span style="color:var(--low)">▬ low alert raised (at the chosen band)</span></div>
   </div>
   <div class="card">
@@ -106,6 +114,7 @@ const states = {}; // latest twin state of every patient (retained, so known rig
 const forecastsLatest = {}; // latest forecast of every patient (retained)
 // The level is the lower tail of the forecast's past errors: level 0.1 = 10th-90th percentile
 // band, and "alert" = the band's low end is below 70 (roughly: at least a 10% chance of a low).
+let viewEnd = null; // right edge of the chart window (ms); null = follow the latest data
 let replay = null; // latest replay/<patient>/status (retained): playing, paused, finished or stopped
 let level = localStorage.getItem('level') ? +localStorage.getItem('level') : null; // null = model default
 function fresh() { return { state: null, now: 0, seq: 0, glucose: [], scans: [], bolus: [], carbs: [], steps: null, forecasts: [] }; }
@@ -116,7 +125,7 @@ client.on('close', () => { $('conn').textContent = 'disconnected, retrying…'; 
 
 function watch(p) {
   if (patient && patient !== p) client.unsubscribe([...SIGNALS.map(x => `hupa/${patient}/${x}`), `replay/${patient}/status`]);
-  patient = p; s = fresh(); replay = null; showReplay();
+  patient = p; s = fresh(); replay = null; viewEnd = null; showReplay();
   if (states[p]) { s.state = states[p]; s.now = t(states[p].time); }
   if (forecastsLatest[p]) { s.forecasts.push(forecastsLatest[p]); setupLevels(forecastsLatest[p]); }
   client.subscribe([...SIGNALS.map(x => `hupa/${p}/${x}`), `replay/${p}/status`]);
@@ -162,7 +171,7 @@ client.on('message', (topic, buf) => {
   }
   else if (ns === 'twin') { s.state = m; s.now = Math.max(s.now, t(m.time)); }
   else {
-    if (m.seq < s.seq) { const st = s.state; s = fresh(); s.state = st; } // a new replay run
+    if (m.seq < s.seq) { const st = s.state; s = fresh(); s.state = st; viewEnd = null; } // a new replay run
     // First sensor message since the page opened: the clock follows this replay, not the retained
     // state, which may be from an earlier run that ended later (else the chart shows an empty window)
     else if (!s.seq) s.now = 0;
@@ -262,14 +271,29 @@ function draw() {
   chart(); tir();
 }
 
+const CW = 1000, CL = 40, CR = 10, SPAN = WINDOW_H * H + 1.25 * H;  // chart width (viewBox) and time span shown
+const live = () => s.now || Date.now();
+// Earliest window end worth showing: one hour after the first data this page received
+function earliestEnd() {
+  const first = Math.min(...[s.glucose, s.scans].map(a => a.length ? Math.min(...a.map(p => p.t)) : Infinity),
+                         s.forecasts.length ? t(s.forecasts[0].time) : Infinity);
+  return Math.min(first + H, live());
+}
+
 function chart() {
-  const W = 1000, Ht = 320, L = 40, R = 10, T = 22, B = 26, x1 = s.now || Date.now(), x0 = x1 - WINDOW_H * H;
-  const X = ms => L + (ms - x0) / (x1 + 1.25 * H - x0) * (W - L - R);   // room for the +60 min forecast
+  const W = CW, Ht = 320, L = CL, R = CR, T = 22, B = 26, x1 = viewEnd ?? live(), x0 = x1 - WINDOW_H * H;
+  const X = ms => L + (ms - x0) / SPAN * (W - L - R);   // room for the +60 min forecast
   const Y = g => T + (1 - (Math.min(Math.max(g, 40), 400) - 40) / 360) * (Ht - T - B);
-  const inWin = a => a.filter(p => p.t >= x0 && p.t <= x1);
+  // Live: data up to now. Looking back: also what came after the selected time, to compare with its forecast
+  const xEnd = viewEnd == null ? x1 : x0 + SPAN;
+  const inWin = a => a.filter(p => p.t >= x0 && p.t <= xEnd);
+  $('live').disabled = viewEnd == null;
+  $('charth').textContent = viewEnd == null
+    ? 'Last 12 hours: glucose by measurement time, boluses ▲ and meals ●. Dashed line: now'
+    : `Looking back to ${clock(x1)}: dashed line = that moment, with the forecast made then and what happened after`;
   let o = `<rect x="${L}" y="${Y(HIGH)}" width="${W - L - R}" height="${Y(LOW) - Y(HIGH)}" fill="var(--band)"/>`;
   for (const g of [LOW, HIGH, 300]) o += `<text x="${L - 6}" y="${Y(g) + 4}" text-anchor="end">${g}</text>`;
-  for (let h = Math.ceil(x0 / (2 * H)) * 2 * H; h <= x1; h += 2 * H)
+  for (let h = Math.ceil(x0 / (2 * H)) * 2 * H; h <= xEnd; h += 2 * H)
     o += `<line x1="${X(h)}" x2="${X(h)}" y1="${T}" y2="${Ht - B}" stroke="var(--line)"/><text x="${X(h)}" y="${Ht - 8}" text-anchor="middle">${new Date(h).getHours()}:00</text>`;
   // Break the line at gaps: no interpolation between readings that are far apart
   const g = [...inWin(s.glucose)].sort((a, b) => a.t - b.t);
@@ -286,8 +310,9 @@ function chart() {
     const a = t(f.time), e = Math.min(i + 1 < fs.length ? t(fs[i + 1].time) : a + 15 * 60e3, a + 15 * 60e3);
     o += `<rect x="${X(a)}" y="${T + 2}" width="${Math.max(X(e) - X(a), 2)}" height="6" fill="var(--low)"><title>${clock(a)}: low alert</title></rect>`;
   });
-  // Latest forecast: from the last known reading to +30 and +60 min, with the band at the chosen level
-  const fc = s.forecasts[s.forecasts.length - 1];
+  // Forecast at the window end (live: the latest), from the last known reading to +30 and +60 min,
+  // with the band at the chosen level
+  const fc = s.forecasts.findLast(f => t(f.time) <= x1);
   if (fc && t(fc.time) >= x0) {
     const k = key(levelOf(fc)), t0 = t(fc.time) - fc.glucose_age_min * 60e3;
     const pts = fc.forecasts.map(f => ({ x: X(t(f.time)), v: Y(f.value), lo: Y(f.low[k]), hi: Y(f.high[k]) }));
@@ -300,6 +325,23 @@ function chart() {
   o += `<line x1="${X(x1)}" x2="${X(x1)}" y1="${T}" y2="${Ht - B}" stroke="var(--ink)" stroke-dasharray="4 4"/>`;
   $('chart').innerHTML = o;
 }
+
+// Drag the chart sideways to move its window back in time (data this page received only)
+let drag = null;
+$('chart').onpointerdown = e => {
+  drag = { x: e.clientX, end: viewEnd ?? live(), w: $('chart').getBoundingClientRect().width || CW };
+  $('chart').classList.add('dragging');
+  if ($('chart').setPointerCapture) $('chart').setPointerCapture(e.pointerId);
+};
+$('chart').onpointermove = e => {
+  if (!drag) return;
+  const ms = (e.clientX - drag.x) * (CW / drag.w) / (CW - CL - CR) * SPAN;   // pixels -> time
+  const end = Math.max(drag.end - ms, earliestEnd());
+  viewEnd = end >= live() ? null : end;     // dragged past the latest data: follow live again
+  draw();
+};
+$('chart').onpointerup = $('chart').onpointercancel = () => { drag = null; $('chart').classList.remove('dragging'); };
+$('live').onclick = () => { viewEnd = null; draw(); };
 
 function tir() {
   const v = s.glucose.map(p => p.v), n = v.length;

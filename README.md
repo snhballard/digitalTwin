@@ -126,8 +126,9 @@ docker compose run --rm replayer HUPA0004P --speed 3600
 ```
 
 `--speed 3600` is one hour of data per second. The dashboard and the terminal from step 3
-update as the messages arrive. The dashboard's Pause button pauses the replay itself (and so the
-twin); Resume continues where it stopped. Glucose appears in batches, one per sensor scan,
+update as the messages arrive. The Pause button above the chart pauses the replay itself (and so
+the twin); Resume continues where it stopped. Drag the chart sideways to look back at what the page
+has received: it then shows the forecast made at that moment and what happened after; Live returns. Glucose appears in batches, one per sensor scan,
 because that is when a live system receives Libre readings (see `available_at` above). To watch the raw readings instead: `mosquitto_sub -t 'hupa/#' -v`.
 For forecasts on data the model has not seen, start the replay at the patient's
 `trained_until` (printed by `ml.train`, also in `ml/models/<patient>.json`), e.g.
