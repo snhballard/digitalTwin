@@ -14,7 +14,8 @@ Compared, on the same forecasts:
 - last:     alert if the latest known reading is below 70
 
 Writes the test sweep (pooled and per patient) to data/processed/forecast/alert_sweep.csv for
-the trade-off figure. Pooled counts are dominated by HUPA0027P (over half of all lows), so the
+the trade-off figure, and the same sweep split by the age of the latest known reading at
+forecast time to alert_by_age.csv: how much of the alert quality is lost to stale data. Pooled counts are dominated by HUPA0027P (over half of all lows), so the
 mean over patients is printed as well.
 """
 import argparse
@@ -23,6 +24,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ml.baselines import AGE_BINS, AGE_LABELS
 from ml.evaluate import PATIENTS as MEDTRONIC
 from ml.model import LOW, ShrinkModel
 from ml.train import LEVELS, ROOT, read_glucose, train_all, training_rows
@@ -72,6 +74,19 @@ def sweep(f, methods):
     return pd.DataFrame(out)
 
 
+def by_age(f, methods):
+    """Pooled counts and rates per horizon, age of the latest known reading and method."""
+    age = pd.cut(f["glucose_age_min"], AGE_BINS, labels=AGE_LABELS, right=False)
+    out = []
+    for (h, a), d in f.groupby(["horizon", age], observed=True):
+        base = (d["target"] < LOW).mean()
+        for m in methods:
+            r = rates(c := counts(d, m))
+            out.append({"horizon": h, "age": a, "method": m, **c, **r, "low_%": 100 * base,
+                        "lift": r["precision_%"] / (100 * base) if base else np.nan})
+    return pd.DataFrame(out)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("patients", nargs="*", help="patient IDs (default: every event table)")
@@ -93,6 +108,8 @@ def main():
     pooled = sweep(f, methods).assign(patients="all")
     per_patient = pd.concat([sweep(g, methods).assign(patients=p) for p, g in f.groupby("patient")])
     pd.concat([pooled, per_patient]).to_csv(a.out_dir / "alert_sweep.csv", index=False)
+    ages = by_age(f, methods)
+    ages.to_csv(a.out_dir / "alert_by_age.csv", index=False)
 
     pd.set_option("display.width", 220)
     cols = ["horizon", "method", "lows", "caught", "recall_%", "precision_%", "flagged_%",
@@ -105,7 +122,13 @@ def main():
         print(f"\n{name}, test period ({sub['patient'].nunique()} patients). Pooled counts; "
               "mean_* = average over patients with at least one low / alert:")
         print(sweep(sub, methods)[cols].round(1).to_string(index=False))
-    print(f"\nWritten to {a.out_dir / 'alerts.csv'} and {a.out_dir / 'alert_sweep.csv'}")
+    print("\nAll patients, test period, split by the age of the latest known reading. "
+          "lift = precision / share of lows (1 = no better than random alerts):")
+    print(ages[ages["method"].isin(["default", "last_low"])]
+          [["horizon", "age", "method", "forecasts", "low_%", "recall_%", "precision_%",
+            "flagged_%", "lift"]].round(1).to_string(index=False))
+    print(f"\nWritten to {a.out_dir / 'alerts.csv'}, {a.out_dir / 'alert_sweep.csv'} and "
+          f"{a.out_dir / 'alert_by_age.csv'}")
 
 
 if __name__ == "__main__":
