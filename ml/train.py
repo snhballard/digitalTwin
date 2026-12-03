@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from baselines import fit_shrink_tau, shrink
+from ml.baselines import fit_shrink_tau, shrink
 
 ROOT = Path(__file__).resolve().parents[1]
 HORIZONS = (30, 60)
