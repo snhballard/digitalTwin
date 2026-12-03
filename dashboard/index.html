@@ -22,18 +22,21 @@
   #conn { font-size:13px; color:var(--muted); }
   .charthead { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:8px; }
   .card .charthead h2 { margin:0 auto 0 0; }
-  .charthead button { font:inherit; font-size:14px; padding:3px 12px; border-radius:6px; border:1px solid var(--line);
-                      background:var(--card); color:var(--ink); cursor:pointer; }
-  .charthead button:disabled { color:var(--muted); cursor:default; }
+  .card button, .card select { font:inherit; font-size:14px; padding:3px 12px; border-radius:6px; border:1px solid var(--line);
+                                background:var(--card); color:var(--ink); cursor:pointer; }
+  .card select { padding:3px 6px; }
+  .card button:disabled { color:var(--muted); cursor:default; }
+  #start { font-weight:600; }
   #play { min-width:9em; }
   #chart { cursor:grab; touch-action:pan-y; user-select:none; }
   #chart.dragging { cursor:grabbing; }
   main { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:12px; }
-  .banner { padding:10px 14px; border-radius:8px; font-weight:600; display:none; }
-  .banner.show { display:block; }
-  .banner.low { background:var(--low); color:#fff; }
-  .banner.high { background:var(--high); color:#fff; }
-  .banner.stale { background:var(--card); border:2px solid var(--high); }
+  /* Always shown, so the page does not shift when an alert appears: "No alerts" when quiet */
+  .banner { padding:8px 14px; border-radius:8px; font-weight:600; border:2px solid var(--line);
+            background:var(--card); color:var(--muted); }
+  .banner.low { background:var(--low); border-color:var(--low); color:#fff; }
+  .banner.high { background:var(--high); border-color:var(--high); color:#fff; }
+  .banner.stale { border-color:var(--high); color:var(--ink); }
   .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; }
   .tile { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; }
   .tile .k { font-size:13px; color:var(--muted); }
@@ -47,7 +50,7 @@
   .tir { display:flex; height:22px; border-radius:4px; overflow:hidden; }
   .tir div { height:100%; }
   .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:6px; }
-  .banner.predicted { background:var(--card); border:2px solid var(--low); color:var(--low); }
+  .banner.predicted { border-color:var(--low); color:var(--low); }
   .controls { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
   .controls input { width:220px; }
   #levelv { font-weight:650; font-variant-numeric:tabular-nums; }
@@ -63,7 +66,25 @@
   <span id="conn">connecting…</span>
 </header>
 <main>
-  <div id="banner" class="banner" role="alert"></div>
+  <div class="card">
+    <h2>Start a replay</h2>
+    <div class="controls">
+      <select id="rpatient" aria-label="Patient to replay" disabled><option>waiting for the launcher…</option></select>
+      <label>from <select id="rfrom">
+        <option value="unseen">where the model's training data ends</option>
+        <option value="">the beginning</option>
+      </select></label>
+      <label>at <select id="rspeed">
+        <option value="900">15 min of data per second</option>
+        <option value="1800">30 min per second</option>
+        <option value="3600" selected>1 h per second</option>
+        <option value="7200">2 h per second</option>
+      </select></label>
+      <button id="start" type="button" disabled>▶ Start</button>
+    </div>
+    <div class="note" id="rnote">No launcher yet: start it with <code>docker compose up -d launcher</code>, or replay from a terminal (README).</div>
+  </div>
+  <div id="banner" class="banner" role="alert">No alerts</div>
   <div class="tiles">
     <div class="tile"><div class="k">Glucose (latest known)</div><div class="v" id="g">–</div><div class="s" id="gs">mg/dL</div></div>
     <div class="tile"><div class="k">Insulin on board</div><div class="v" id="iob">–</div><div class="s" id="iobs">U</div></div>
@@ -89,6 +110,7 @@
       <h2 id="charth">Last 12 hours</h2>
       <button id="live" type="button" disabled title="Jump back to the latest data">Live</button>
       <button id="play" type="button" disabled title="Pause or resume the replay of this patient">No replay running</button>
+      <button id="stop" type="button" disabled title="Stop the replay of this patient">■ Stop</button>
     </div>
     <svg id="chart" viewBox="0 0 1000 320" aria-label="Glucose trace"></svg>
     <div class="legend"><span>Drag the chart to look back</span><span>— Libre (15 min)</span><span>○ scan</span><span>shaded: target 70–180 mg/dL</span>
@@ -115,20 +137,22 @@ const forecastsLatest = {}; // latest forecast of every patient (retained)
 // The level is the lower tail of the forecast's past errors: level 0.1 = 10th-90th percentile
 // band, and "alert" = the band's low end is below 70 (roughly: at least a 10% chance of a low).
 let viewEnd = null; // right edge of the chart window (ms); null = follow the latest data
-let replay = null; // latest replay/<patient>/status (retained): playing, paused, finished or stopped
+let replay = null; // latest replay/<patient>/status (retained): starting, playing, paused, finished or stopped
+const replays = {}; // that status for every patient
+let launchable = []; // replay/patients (retained, from the launcher): [{patient, trained_until}]
 let level = localStorage.getItem('level') ? +localStorage.getItem('level') : null; // null = model default
 function fresh() { return { state: null, now: 0, seq: 0, glucose: [], scans: [], bolus: [], carbs: [], steps: null, forecasts: [] }; }
 
 const client = mqtt.connect(`ws://${location.hostname || 'localhost'}:9001`);
-client.on('connect', () => { $('conn').textContent = 'live'; client.subscribe(['twin/+/state', 'twin/+/forecast']); if (patient) watch(patient); });
+client.on('connect', () => { $('conn').textContent = 'live'; client.subscribe(['twin/+/state', 'twin/+/forecast', 'replay/+/status', 'replay/patients']); if (patient) watch(patient); });
 client.on('close', () => { $('conn').textContent = 'disconnected, retrying…'; });
 
 function watch(p) {
-  if (patient && patient !== p) client.unsubscribe([...SIGNALS.map(x => `hupa/${patient}/${x}`), `replay/${patient}/status`]);
-  patient = p; s = fresh(); replay = null; viewEnd = null; showReplay();
+  if (patient && patient !== p) client.unsubscribe(SIGNALS.map(x => `hupa/${patient}/${x}`));
+  patient = p; s = fresh(); replay = replays[p] || null; viewEnd = null; showReplay();
   if (states[p]) { s.state = states[p]; s.now = t(states[p].time); }
   if (forecastsLatest[p]) { s.forecasts.push(forecastsLatest[p]); setupLevels(forecastsLatest[p]); }
-  client.subscribe([...SIGNALS.map(x => `hupa/${p}/${x}`), `replay/${p}/status`]);
+  client.subscribe(SIGNALS.map(x => `hupa/${p}/${x}`));
   history.replaceState(null, '', `?patient=${p}`);
   addPatient(p); $('patient').value = p; draw();
 }
@@ -140,23 +164,71 @@ function addPatient(p) {
 }
 $('patient').onchange = e => watch(e.target.value);
 
-// Play/pause controls the replayer itself (replay/<patient>/control), so the twin pauses too
+// Play/pause and stop control the replayer itself (replay/<patient>/control), so the twin pauses too
+const RUNNING = ['starting', 'playing', 'paused'];
 function showReplay() {
   const st = replay && replay.state, b = $('play');
   b.disabled = st !== 'playing' && st !== 'paused';
-  b.textContent = st === 'playing' ? '⏸ Pause' : st === 'paused' ? '▶ Resume' : 'No replay running';
+  b.textContent = st === 'playing' ? '⏸ Pause' : st === 'paused' ? '▶ Resume' : st === 'starting' ? 'Starting…' : 'No replay running';
+  $('stop').disabled = b.disabled;
+  showLauncher();
 }
-$('play').onclick = () => {
+function control(command) {
   if (!patient || !replay) return;
-  const command = replay.state === 'paused' ? 'resume' : 'pause';
   client.publish(`replay/${patient}/control`, JSON.stringify({ command }), { qos: 1 });
-  $('play').disabled = true;   // re-enabled when the replayer confirms on its status topic
+  $('play').disabled = $('stop').disabled = true;   // re-enabled when the replayer confirms on its status topic
+}
+$('play').onclick = () => control(replay && replay.state === 'paused' ? 'resume' : 'pause');
+$('stop').onclick = () => control('stop');
+
+// Start a replay through the launcher service (replay/start), which runs the replayer for us
+let fromUnseen = true; // the user's choice in "from"; falls back to the beginning for patients without a model
+function showLauncher() {
+  const sel = $('rpatient'), known = p => launchable.some(x => x.patient === p);
+  const keep = known(sel.value) ? sel.value : patient;   // the picked patient, else the one on screen
+  const shown = [...sel.options].map(o => o.value).join(), want = launchable.map(x => x.patient).join();
+  if (shown !== want) {
+    sel.innerHTML = '';
+    for (const x of launchable) sel.add(new Option(x.patient + (x.trained_until ? '' : ' (no model)'), x.patient));
+    if (!launchable.length) sel.add(new Option('no launcher', ''));
+    if (known(keep)) sel.value = keep;
+  }
+  const p = launchable.find(x => x.patient === sel.value), busy = p && RUNNING.includes((replays[p.patient] || {}).state);
+  sel.disabled = !launchable.length;
+  const unseen = $('rfrom').options[0];
+  unseen.disabled = !(p && p.trained_until);
+  $('rfrom').value = fromUnseen && !unseen.disabled ? 'unseen' : '';
+  $('start').disabled = !p || busy;
+  $('rnote').innerHTML = !launchable.length
+    ? 'No launcher running: start it with <code>docker compose up -d launcher</code>, or replay from a terminal (README).'
+    : busy ? `${p.patient} is already replaying` + (p.patient === patient ? ': pause or stop it below.' : '. Pick it at the top right to pause or stop it.')
+    : p && $('rfrom').value === 'unseen' ? `Starts at ${p.trained_until.slice(0, 16).replace('T', ' ')}, where the model's training data ends, so the forecasts are a fair test.`
+    : 'Starts at the first reading. The model was trained on the first 70% of the days, so those forecasts are not a fair test.';
+}
+$('rpatient').onchange = showLauncher;
+$('rfrom').onchange = () => { fromUnseen = $('rfrom').value === 'unseen'; showLauncher(); };
+$('start').onclick = () => {
+  const p = launchable.find(x => x.patient === $('rpatient').value);
+  if (!p) return;
+  const request = { patient: p.patient, speed: +$('rspeed').value };
+  if ($('rfrom').value === 'unseen') request.start = p.trained_until;
+  const pending = replays[p.patient] = { patient: p.patient, state: 'starting', speed: request.speed };  // until the launcher confirms
+  watch(p.patient);   // follow it from the first reading
+  client.publish('replay/start', JSON.stringify(request), { qos: 1 });
+  setTimeout(() => {   // no answer: the launcher refused it (see docker compose logs launcher) or is gone
+    if (replays[p.patient] !== pending) return;
+    delete replays[p.patient];
+    if (patient === p.patient) replay = null;
+    showReplay();
+    $('rnote').textContent = `The launcher did not start ${p.patient}. See docker compose logs launcher.`;
+  }, 10000);
 };
 
 client.on('message', (topic, buf) => {
   const [ns, p, signal] = topic.split('/');
+  if (topic === 'replay/patients') { launchable = buf.length ? JSON.parse(buf) : []; showLauncher(); return; }  // empty: launcher gone
   const m = JSON.parse(buf);
-  if (ns === 'replay') { if (p === patient) { replay = m; showReplay(); } return; }
+  if (ns === 'replay') { replays[p] = m; if (p === patient) replay = m; showReplay(); return; }
   addPatient(p);
   if (ns === 'twin' && signal === 'forecast') forecastsLatest[p] = m;
   else if (ns === 'twin') states[p] = m;
@@ -223,7 +295,7 @@ function forecastPanel(fc) {
     return `+${f.horizon} min caught ${pct(x.recall)} of ${x.lows} lows, ${real}, ${pct(x.flagged)} of forecasts flagged`;
   }).join('; ') + '.';
   $('insample').textContent = fc.in_training_period
-    ? `The model was trained on data up to ${fc.trained_until.slice(0, 16).replace('T', ' ')}, so these forecasts are not a fair test. Replay from that time with --start.` : '';
+    ? `The model was trained on data up to ${fc.trained_until.slice(0, 16).replace('T', ' ')}, so these forecasts are not a fair test. Start the replay from where the training data ends.` : '';
   for (const f of fc.forecasts) {
     const id = 'f' + f.horizon;
     if (!$(id)) continue;
@@ -257,17 +329,16 @@ function draw() {
   forecastPanel(fc);
   const b = $('banner');
   const predicted = fc && fc.forecasts.filter(f => alertAt(f, levelOf(fc)));
-  if (st && st.glucose != null && st.glucose < LOW) { b.className = 'banner show low'; b.textContent = `LOW: ${st.glucose} mg/dL. Treat with fast carbs and re-check.`; }
+  let kind = '', text = 'No alerts';
+  if (st && st.glucose != null && st.glucose < LOW) { kind = 'low'; text = `LOW: ${st.glucose} mg/dL. Treat with fast carbs and re-check.`; }
   else if (predicted && predicted.length) {
     const f = predicted[0], k = key(levelOf(fc));
-    b.className = 'banner show predicted';
-    b.textContent = `Possible low within ${f.horizon} min: forecast ${fmt(f.value)} mg/dL, could be as low as ${fmt(f.low[k])}. Consider scanning the sensor.`;
+    kind = 'predicted';
+    text = `Possible low within ${f.horizon} min: forecast ${fmt(f.value)} mg/dL, could be as low as ${fmt(f.low[k])}. Consider scanning the sensor.`;
   }
-  else if (st && st.glucose != null && st.glucose > HIGH) { b.className = 'banner show high'; b.textContent = `HIGH: ${st.glucose} mg/dL. Check insulin on board before correcting.`; }
-  else b.className = 'banner';
-  if (age != null && age > STALE_MIN && !b.className.includes('show')) {
-    b.className = 'banner show stale'; b.textContent = `Glucose is ${fmt(age / 60, 1)} h old: scan the sensor to see the current value.`;
-  }
+  else if (st && st.glucose != null && st.glucose > HIGH) { kind = 'high'; text = `HIGH: ${st.glucose} mg/dL. Check insulin on board before correcting.`; }
+  else if (age != null && age > STALE_MIN) { kind = 'stale'; text = `Glucose is ${fmt(age / 60, 1)} h old: scan the sensor to see the current value.`; }
+  b.className = 'banner ' + kind; b.textContent = text;
   chart(); tir();
 }
 

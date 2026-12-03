@@ -29,6 +29,24 @@ services:
     depends_on:
       - broker
 
+  # Starts replays on request from the dashboard (topic replay/start), each as a replayer process.
+  # Needs the event tables (notebooks/loader.py); reads trained_until from the models.
+  launcher:
+    build:
+      context: .
+      dockerfile: replayer/Dockerfile
+    entrypoint: ["python", "-m", "replayer.launcher"]
+    environment:
+      - MODELS_DIR=/models
+      - PYTHONUNBUFFERED=1
+    depends_on:
+      - broker
+      - twin
+    volumes:
+      - ./data/processed/events:/data/events:ro
+      - ./ml/models:/models:ro
+    restart: unless-stopped
+
   # Not started by `docker compose up`. Run it on demand, with the patient and options as arguments:
   #   docker compose run --rm replayer HUPA0004P --speed 3600
   replayer:
