@@ -63,16 +63,18 @@ launcher: `docker compose restart twin launcher`.
 
 **2. Open the dashboard:** http://localhost:8080
 
-**3. Stream a patient.** In the "Start a replay" box, pick HUPA0001P, keep "from where the
+**3. Stream a patient.** In the "Start a replay" box, pick HUPA0002P, keep "from where the
 model's training data ends" and "1 h per second", and click **▶ Start**. The dashboard switches
 to that patient and fills up as the readings arrive.
 
-This replays HUPA0001P's last four days (23 to 27 June 2018) at one hour of data per second, so
-about 1.5 minutes. Starting where the training data ends means the forecasts are on data the
+This replays HUPA0002P's last four days (23 to 27 June 2018) at one hour of data per second, so
+a bit under 2 minutes. Starting where the training data ends means the forecasts are on data the
 model has not seen. The first ~5 hours are a warm-up (insulin given before the window is
-unknown). HUPA0001P is a good demo because it shows every alert and has no gaps in the glucose
-trace: highs on the first afternoon, an old-reading warning that evening, then possible-low
-flags, real lows and highs from 24 to 26 June. For a slower demo pick "30 min per second".
+unknown). HUPA0002P is the patient where the low alert helps most, with no gaps in the glucose
+trace: 5 of its 8 lows were flagged in advance, a median of 27 minutes ahead. The best ones are
+on 26 June: the lows at 07:28, 12:29 (down to 40 mg/dL, flagged 57 minutes ahead) and 18:01
+were all flagged. The low at 11:51 on 25 June was missed. For a slower demo pick "30 min per
+second".
 
 The tiles show the latest glucose (and how old it is), insulin and carbs on board, the pump and
 the +30/+60 min forecast. The chart shows the last 12 hours: glucose, sensor scans (○),
@@ -103,7 +105,7 @@ For options the dashboard does not offer, such as a custom window, run the repla
 with the dashboard already open. Pause, resume and stop on the dashboard work for it too.
 
 ```bash
-docker compose run --rm replayer HUPA0001P --start 2018-06-23T11:44 --speed 3600
+docker compose run --rm replayer HUPA0002P --start 2018-06-23T00:16 --speed 3600
 ```
 
 Anything after the patient ID is passed to `replayer/publisher.py`:
@@ -121,7 +123,7 @@ At the end the replayer prints how late each message was published.
 
 - **Port already allocated** on `docker compose up`: something else uses port 1883, 9001 or
   8080, often a local `mosquitto` or `python -m http.server`. Stop it (`lsof -i :1883`).
-- **`FileNotFoundError ... events/HUPA0001P.csv`**: run the loader (Setup).
+- **`FileNotFoundError ... events/HUPA0002P.csv`**: run the loader (Setup).
 - **Dashboard shows no forecast** ("no model"): train the models, then `docker compose restart twin`.
 - **"No launcher running"** in the Start box: `docker compose up -d launcher`. If it starts but
   lists no patients, build the event tables first (Setup) and restart it.
