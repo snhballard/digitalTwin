@@ -11,10 +11,17 @@ wall-clock time t0 + (T - T0) / speed, where T0 is --start (or the first event) 
 wall-clock start. Delays are computed from t0, so sleeps do not accumulate into drift. Without
 --speed everything is published as fast as possible. The lateness of every publish is recorded
 and summarised at the end, as evidence that the cadence was kept.
+
+Pause and resume: publish {"command": "pause"} or {"command": "resume"} to
+`replay/<patient>/control` (the dashboard's play/pause button does this). While paused nothing
+is published; on resume the schedule shifts by the paused time, so the replay continues where it
+stopped instead of catching up. The replayer reports "playing", "paused", "finished" or (when
+it dies) "stopped" on the retained topic `replay/<patient>/status`.
 """
 import argparse
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -23,6 +30,39 @@ import pandas as pd
 from replayer.replay import ROOT, read_events
 
 TOPIC = "hupa/{patient}/{signal}"
+CONTROL_TOPIC = "replay/{patient}/control"
+STATUS_TOPIC = "replay/{patient}/status"
+NAP = 0.2   # longest single sleep (s), so a pause takes effect promptly even at low speed
+
+
+class Pause:
+    """Pause switch for stream(), flipped from another thread (the MQTT callback).
+
+    `total` is the wall-clock time spent paused so far; stream() adds it to every due time.
+    """
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.paused, self.total, self._since = clock, False, 0.0, None
+        self._cv = threading.Condition()
+
+    def set(self, paused):
+        """Pause (True) or resume (False). Returns whether anything changed."""
+        with self._cv:
+            if paused == self.paused:
+                return False
+            self.paused = paused
+            if paused:
+                self._since = self.clock()
+            else:
+                self.total += self.clock() - self._since
+                self._cv.notify_all()
+            return True
+
+    def wait(self):
+        """Block while paused."""
+        with self._cv:
+            while self.paused:
+                self._cv.wait()
 
 
 def _clean(x):
@@ -66,23 +106,31 @@ def select(events, by="available_at", start=None, end=None, signals=None):
 
 
 def stream(events, patient, publish, by="available_at", speed=None, t0=None, limit=None,
-           clock=time.monotonic, sleep=time.sleep):
-    """Publish events in order. Returns (count, last publish result, lateness list in seconds)."""
+           clock=time.monotonic, sleep=time.sleep, pause=None):
+    """Publish events in order. Returns (count, last publish result, lateness list in seconds).
+
+    Lateness is measured against the schedule shifted by the time spent paused.
+    """
+    pause = pause or Pause(clock)
     count, last, late, wall0 = 0, None, [], None
     for count, row in enumerate(events.itertuples(index=False), 1):
         T = getattr(row, by)
+        pause.wait()
         if speed:
             if wall0 is None:
                 wall0 = clock()
                 t0 = T if t0 is None else t0
-            due = wall0 + (T - t0).total_seconds() / speed
-            delay = due - clock()
-            if delay > 0:
-                sleep(delay)
+            while True:
+                due = wall0 + pause.total + (T - t0).total_seconds() / speed
+                delay = due - clock()
+                if delay <= 0:
+                    break
+                sleep(min(delay, NAP))
+                pause.wait()
         topic, payload = make_message(patient, count, row)
-        last = publish(topic, payload)
         if speed:
-            late.append(clock() - due)
+            late.append(clock() - due)   # before publish, which only queues the message
+        last = publish(topic, payload)
         if limit and count >= limit:
             break
     return count, last, late
@@ -116,27 +164,54 @@ def main():
     print(f"# {patient}: {len(events)} messages to publish"
           + (f", {skipped} skipped (never reached a live system)" if skipped else ""), flush=True)
 
+    control, status_topic = CONTROL_TOPIC.format(patient=patient), STATUS_TOPIC.format(patient=patient)
+    pause = Pause()
+
+    def status(state):
+        body = json.dumps({"patient": patient, "state": state, "speed": a.speed})
+        return client.publish(status_topic, body, qos=1, retain=True)
+
+    def on_connect(c, userdata, flags, reason_code, properties):
+        c.subscribe(control, qos=1)
+
+    def on_message(c, userdata, m):
+        try:
+            command = json.loads(m.payload)["command"]
+        except (ValueError, KeyError, TypeError):
+            print(f"# ignoring control message {m.payload[:80]!r}", flush=True)
+            return
+        if command in ("pause", "resume") and pause.set(command == "pause"):
+            print(f"# {command}d", flush=True)
+            status("paused" if pause.paused else "playing")
+
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"replayer-{patient}")
     client.max_inflight_messages_set(a.inflight)
+    client.on_connect, client.on_message = on_connect, on_message
+    # If the replayer dies (Ctrl+C, container stopped), the broker marks the replay as stopped
+    client.will_set(status_topic, json.dumps({"patient": patient, "state": "stopped", "speed": a.speed}),
+                    qos=1, retain=True)
     try:
         client.connect(a.host, a.port, keepalive=60)
     except OSError as e:
         raise SystemExit(f"Cannot reach the broker at {a.host}:{a.port} ({e}). "
                          "Is it running? (docker compose up -d broker)")
     client.loop_start()
+    status("playing")
 
     started = time.monotonic()
     count, last, late = stream(
         events, patient, lambda t, p: client.publish(t, p, qos=a.qos, retain=False),
-        by=a.by, speed=a.speed, t0=a.start, limit=a.limit)
+        by=a.by, speed=a.speed, t0=a.start, limit=a.limit, pause=pause)
     if last is not None:
         last.wait_for_publish(timeout=60)
-    elapsed = time.monotonic() - started
+    elapsed = time.monotonic() - started - pause.total
+    status("finished").wait_for_publish(timeout=10)
     client.loop_stop()
     client.disconnect()
 
-    print(f"# published {count} messages in {elapsed:.1f} s ({count / max(elapsed, 1e-9):.0f}/s), "
-          f"qos={a.qos}")
+    paused = f", not counting {pause.total:.0f} s paused" if pause.total else ""
+    print(f"# published {count} messages in {elapsed:.1f} s ({count / max(elapsed, 1e-9):.0f}/s"
+          f"{paused}), qos={a.qos}")
     if late:
         s = pd.Series(late)
         print(f"# lateness (s) p50={s.quantile(.5):.4f} p95={s.quantile(.95):.4f} max={s.max():.4f}")
