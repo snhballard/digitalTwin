@@ -31,11 +31,12 @@
   #chart { cursor:grab; touch-action:pan-y; user-select:none; }
   #chart.dragging { cursor:grabbing; }
   main { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:12px; }
-  .banner { padding:10px 14px; border-radius:8px; font-weight:600; display:none; }
-  .banner.show { display:block; }
-  .banner.low { background:var(--low); color:#fff; }
-  .banner.high { background:var(--high); color:#fff; }
-  .banner.stale { background:var(--card); border:2px solid var(--high); }
+  /* Always shown, so the page does not shift when an alert appears: "No alerts" when quiet */
+  .banner { padding:8px 14px; border-radius:8px; font-weight:600; border:2px solid var(--line);
+            background:var(--card); color:var(--muted); }
+  .banner.low { background:var(--low); border-color:var(--low); color:#fff; }
+  .banner.high { background:var(--high); border-color:var(--high); color:#fff; }
+  .banner.stale { border-color:var(--high); color:var(--ink); }
   .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px; }
   .tile { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; }
   .tile .k { font-size:13px; color:var(--muted); }
@@ -49,7 +50,7 @@
   .tir { display:flex; height:22px; border-radius:4px; overflow:hidden; }
   .tir div { height:100%; }
   .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:6px; }
-  .banner.predicted { background:var(--card); border:2px solid var(--low); color:var(--low); }
+  .banner.predicted { border-color:var(--low); color:var(--low); }
   .controls { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
   .controls input { width:220px; }
   #levelv { font-weight:650; font-variant-numeric:tabular-nums; }
@@ -83,7 +84,7 @@
     </div>
     <div class="note" id="rnote">No launcher yet: start it with <code>docker compose up -d launcher</code>, or replay from a terminal (README).</div>
   </div>
-  <div id="banner" class="banner" role="alert"></div>
+  <div id="banner" class="banner" role="alert">No alerts</div>
   <div class="tiles">
     <div class="tile"><div class="k">Glucose (latest known)</div><div class="v" id="g">–</div><div class="s" id="gs">mg/dL</div></div>
     <div class="tile"><div class="k">Insulin on board</div><div class="v" id="iob">–</div><div class="s" id="iobs">U</div></div>
@@ -328,17 +329,16 @@ function draw() {
   forecastPanel(fc);
   const b = $('banner');
   const predicted = fc && fc.forecasts.filter(f => alertAt(f, levelOf(fc)));
-  if (st && st.glucose != null && st.glucose < LOW) { b.className = 'banner show low'; b.textContent = `LOW: ${st.glucose} mg/dL. Treat with fast carbs and re-check.`; }
+  let kind = '', text = 'No alerts';
+  if (st && st.glucose != null && st.glucose < LOW) { kind = 'low'; text = `LOW: ${st.glucose} mg/dL. Treat with fast carbs and re-check.`; }
   else if (predicted && predicted.length) {
     const f = predicted[0], k = key(levelOf(fc));
-    b.className = 'banner show predicted';
-    b.textContent = `Possible low within ${f.horizon} min: forecast ${fmt(f.value)} mg/dL, could be as low as ${fmt(f.low[k])}. Consider scanning the sensor.`;
+    kind = 'predicted';
+    text = `Possible low within ${f.horizon} min: forecast ${fmt(f.value)} mg/dL, could be as low as ${fmt(f.low[k])}. Consider scanning the sensor.`;
   }
-  else if (st && st.glucose != null && st.glucose > HIGH) { b.className = 'banner show high'; b.textContent = `HIGH: ${st.glucose} mg/dL. Check insulin on board before correcting.`; }
-  else b.className = 'banner';
-  if (age != null && age > STALE_MIN && !b.className.includes('show')) {
-    b.className = 'banner show stale'; b.textContent = `Glucose is ${fmt(age / 60, 1)} h old: scan the sensor to see the current value.`;
-  }
+  else if (st && st.glucose != null && st.glucose > HIGH) { kind = 'high'; text = `HIGH: ${st.glucose} mg/dL. Check insulin on board before correcting.`; }
+  else if (age != null && age > STALE_MIN) { kind = 'stale'; text = `Glucose is ${fmt(age / 60, 1)} h old: scan the sensor to see the current value.`; }
+  b.className = 'banner ' + kind; b.textContent = text;
   chart(); tir();
 }
 
