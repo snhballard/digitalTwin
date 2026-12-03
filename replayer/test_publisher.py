@@ -93,3 +93,28 @@ def test_pause_set_reports_changes_only():
     pause = Pause(clock=lambda: 0.0)
     assert pause.set(True) and not pause.set(True)
     assert pause.set(False) and not pause.set(False)
+
+
+def test_stop_ends_the_replay_early():
+    ev, _ = select(events(), "available_at")
+    now, sent = [100.0], []
+    pause = Pause(clock=lambda: now[0])
+
+    def publish(topic, payload):
+        sent.append(topic)
+        pause.stop()                 # stop right after the first message
+
+    count, _, _ = stream(ev, "P", publish, speed=60, clock=lambda: now[0],
+                         sleep=lambda d: now.__setitem__(0, now[0] + d), pause=pause)
+    assert count == 1 and len(sent) == 1
+
+
+def test_stop_while_paused_ends_the_pause():
+    now = [0.0]
+    pause = Pause(clock=lambda: now[0])
+    pause.set(True)
+    now[0] = 12.0
+    assert pause.stop() and not pause.stop()
+    pause.wait()                     # returns at once instead of blocking
+    assert not pause.paused and pause.total == pytest.approx(12.0)
+    assert not pause.set(False)      # nothing left to resume

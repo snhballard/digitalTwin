@@ -22,8 +22,10 @@ own container (Step 6).
 hupa/<patient>/<signal>        raw sensor readings, published by the replayer
 twin/<patient>/state           derived state, published by the twin
 twin/<patient>/forecast        glucose forecast, range and low alert, published by the twin
-replay/<patient>/control       pause / resume commands for the replayer (from the dashboard)
-replay/<patient>/status        replay state, published by the replayer (retained)
+replay/<patient>/control       pause / resume / stop commands for the replayer (from the dashboard)
+replay/<patient>/status        replay state, published by the replayer and launcher (retained)
+replay/start                   requests to start a replay, for the launcher (from the dashboard)
+replay/patients                patients the launcher can replay (retained)
 ```
 
 - `<patient>` is the folder name, e.g. `HUPA0004P`.
@@ -163,14 +165,37 @@ Example of a delayed glucose reading (measured at 13:30, received at the scan at
   about one message per second per patient, so 3600x means thousands per second), measure
   QoS 0 against QoS 1 and record the result in the report.
 - **Several patients** can be replayed at once, since the patient is part of the topic.
-- **Pause and resume.** The replayer subscribes to `replay/<patient>/control` and accepts
-  `{"command": "pause"}` and `{"command": "resume"}` (QoS 1, not retained, so an old command
-  is never applied to a later run). While paused nothing is published, and the twin, which only
-  reacts to readings, pauses with it. On resume the schedule shifts by the time spent paused:
-  the replay continues where it stopped rather than publishing the missed messages at once.
+- **Pause, resume and stop.** The replayer subscribes to `replay/<patient>/control` and accepts
+  `{"command": "pause"}`, `{"command": "resume"}` and `{"command": "stop"}` (QoS 1, not
+  retained, so an old command is never applied to a later run). While paused nothing is
+  published, and the twin, which only reacts to readings, pauses with it. On resume the schedule
+  shifts by the time spent paused: the replay continues where it stopped rather than publishing
+  the missed messages at once. Stop ends the replay early.
 - **Replay status.** `replay/<patient>/status` (retained) is
-  `{"patient": ..., "state": ..., "speed": ...}` with state `playing`, `paused`, `finished`, or
-  `stopped` (the broker's last will, if the replayer dies without finishing).
+  `{"patient": ..., "state": ..., "speed": ...}` with state `starting` (set by the launcher),
+  `playing`, `paused`, `finished`, or `stopped` (by the stop command, or the broker's last will
+  if the replayer dies without finishing).
+
+## Starting replays: the launcher (`replayer/launcher.py`)
+
+The dashboard has no backend, so it cannot start a process itself. The launcher is a small
+always-on service that does it for it:
+
+- On start it publishes, retained, `replay/patients`: a JSON list of
+  `{"patient": "HUPA0007P", "trained_until": "2018-09-28T23:34:54"}`, one per event table.
+  `trained_until` (from `ml/models/<patient>.json`, `null` without a model) lets the dashboard
+  start a replay where the model has not seen the data. Its last will clears this message, so
+  an empty `replay/patients` means the launcher is gone.
+- It subscribes to `replay/start` and accepts
+  `{"patient": ..., "speed": 3600, "start": "...", "end": "..."}` (all but `patient` optional,
+  the same as the replayer's `--speed`, `--start` and `--end`; QoS 1, not retained). It runs the
+  replayer for that patient as a child process and sets the status to `starting` until the
+  replayer reports `playing`.
+- It refuses unknown patients, invalid values, and patients that are already replaying
+  (`playing` or `paused` on their status topic, so also replays started from a terminal). The
+  reason is in `docker compose logs launcher`.
+- The broker has no authentication, so anyone who can reach it can start replays. Fine for a
+  local demo only.
 
 ## Twin output: `twin/<patient>/state`
 
@@ -248,8 +273,9 @@ latest state), `twin/+/forecast` (forecast line, band and low alerts, at the lev
 picks on a slider; default `default_level`) and to `hupa/<patient>/<signal>` for `glucose`, `glucose_scan`, `bolus`, `carbs`
 and `steps`. It does not subscribe to `heart_rate` (about 3600 messages per second at 3600x).
 A `seq` lower than the previous one starts a new replay run and clears the trace. It also
-subscribes to `replay/<patient>/status`: while a replay is playing or paused, its play/pause
-button publishes to `replay/<patient>/control`.
+subscribes to `replay/+/status` and `replay/patients`: its "Start a replay" box publishes to
+`replay/start`, and while a replay is playing or paused, its pause/resume and stop buttons
+publish to `replay/<patient>/control`.
 
 The glucose trace grows in batches, not one reading at a time: Libre historic readings reach a
 live system only when the patient scans (`available_at`), and each scan delivers up to 8 h of
@@ -264,4 +290,5 @@ docker compose exec broker mosquitto_sub -t 'twin/+/state' -v
 docker compose exec broker mosquitto_sub -t 'twin/+/forecast' -v
 docker compose exec broker mosquitto_sub -t 'replay/#' -v
 docker compose exec broker mosquitto_pub -t 'replay/HUPA0004P/control' -m '{"command": "pause"}'
+docker compose exec broker mosquitto_pub -t 'replay/start' -m '{"patient": "HUPA0004P", "speed": 3600}'
 ```

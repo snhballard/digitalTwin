@@ -12,11 +12,12 @@ wall-clock start. Delays are computed from t0, so sleeps do not accumulate into 
 --speed everything is published as fast as possible. The lateness of every publish is recorded
 and summarised at the end, as evidence that the cadence was kept.
 
-Pause and resume: publish {"command": "pause"} or {"command": "resume"} to
-`replay/<patient>/control` (the dashboard's play/pause button does this). While paused nothing
-is published; on resume the schedule shifts by the paused time, so the replay continues where it
-stopped instead of catching up. The replayer reports "playing", "paused", "finished" or (when
-it dies) "stopped" on the retained topic `replay/<patient>/status`.
+Pause, resume and stop: publish {"command": "pause"}, {"command": "resume"} or
+{"command": "stop"} to `replay/<patient>/control` (the dashboard's buttons do this). While
+paused nothing is published; on resume the schedule shifts by the paused time, so the replay
+continues where it stopped instead of catching up. Stop ends the replay early. The replayer
+reports "playing", "paused", "finished" or "stopped" (by the stop command, or when it dies) on
+the retained topic `replay/<patient>/status`. replayer/launcher.py starts this script on request.
 """
 import argparse
 import json
@@ -36,13 +37,15 @@ NAP = 0.2   # longest single sleep (s), so a pause takes effect promptly even at
 
 
 class Pause:
-    """Pause switch for stream(), flipped from another thread (the MQTT callback).
+    """Pause and stop switch for stream(), flipped from another thread (the MQTT callback).
 
     `total` is the wall-clock time spent paused so far; stream() adds it to every due time.
+    Once `stopped`, stream() returns before publishing anything else.
     """
 
     def __init__(self, clock=time.monotonic):
         self.clock, self.paused, self.total, self._since = clock, False, 0.0, None
+        self.stopped = False
         self._cv = threading.Condition()
 
     def set(self, paused):
@@ -58,10 +61,22 @@ class Pause:
                 self._cv.notify_all()
             return True
 
-    def wait(self):
-        """Block while paused."""
+    def stop(self):
+        """End the replay, also while paused. Returns whether anything changed."""
         with self._cv:
-            while self.paused:
+            if self.stopped:
+                return False
+            self.stopped = True
+            if self.paused:                     # end the pause, so `total` counts it
+                self.paused = False
+                self.total += self.clock() - self._since
+            self._cv.notify_all()
+            return True
+
+    def wait(self):
+        """Block while paused, unless stopped."""
+        with self._cv:
+            while self.paused and not self.stopped:
                 self._cv.wait()
 
 
@@ -109,13 +124,16 @@ def stream(events, patient, publish, by="available_at", speed=None, t0=None, lim
            clock=time.monotonic, sleep=time.sleep, pause=None):
     """Publish events in order. Returns (count, last publish result, lateness list in seconds).
 
-    Lateness is measured against the schedule shifted by the time spent paused.
+    Lateness is measured against the schedule shifted by the time spent paused. Returns early,
+    with the count published so far, once `pause` is stopped.
     """
     pause = pause or Pause(clock)
     count, last, late, wall0 = 0, None, [], None
-    for count, row in enumerate(events.itertuples(index=False), 1):
+    for row in events.itertuples(index=False):
         T = getattr(row, by)
         pause.wait()
+        if pause.stopped:
+            break
         if speed:
             if wall0 is None:
                 wall0 = clock()
@@ -127,6 +145,11 @@ def stream(events, patient, publish, by="available_at", speed=None, t0=None, lim
                     break
                 sleep(min(delay, NAP))
                 pause.wait()
+                if pause.stopped:
+                    break
+            if pause.stopped:
+                break
+        count += 1
         topic, payload = make_message(patient, count, row)
         if speed:
             late.append(clock() - due)   # before publish, which only queues the message
@@ -180,7 +203,9 @@ def main():
         except (ValueError, KeyError, TypeError):
             print(f"# ignoring control message {m.payload[:80]!r}", flush=True)
             return
-        if command in ("pause", "resume") and pause.set(command == "pause"):
+        if command == "stop" and pause.stop():
+            print("# stopping", flush=True)   # main() reports "stopped" once stream() returns
+        elif command in ("pause", "resume") and not pause.stopped and pause.set(command == "pause"):
             print(f"# {command}d", flush=True)
             status("paused" if pause.paused else "playing")
 
@@ -205,12 +230,13 @@ def main():
     if last is not None:
         last.wait_for_publish(timeout=60)
     elapsed = time.monotonic() - started - pause.total
-    status("finished").wait_for_publish(timeout=10)
+    status("stopped" if pause.stopped else "finished").wait_for_publish(timeout=10)
     client.loop_stop()
     client.disconnect()
 
     paused = f", not counting {pause.total:.0f} s paused" if pause.total else ""
-    print(f"# published {count} messages in {elapsed:.1f} s ({count / max(elapsed, 1e-9):.0f}/s"
+    stopped = "stopped early, " if pause.stopped else ""
+    print(f"# {stopped}published {count} messages in {elapsed:.1f} s ({count / max(elapsed, 1e-9):.0f}/s"
           f"{paused}), qos={a.qos}")
     if late:
         s = pd.Series(late)

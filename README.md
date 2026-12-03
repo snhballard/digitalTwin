@@ -11,11 +11,14 @@ it all live. The twin only observes and predicts; it never feeds back to the pum
 ```mermaid
 flowchart LR
     raw[data/raw] -->|notebooks/loader.py| ev[data/processed/events]
-    ev -->|replayer| mq((Mosquitto broker))
+    ev --> rep[replayer]
+    rep -->|hupa/patient/signal| mq((Mosquitto broker))
     mq -->|hupa/patient/signal| tw[twin + forecast]
     tw -->|twin/patient/state, forecast| mq
     mq -->|WebSockets| dash[dashboard]
-    dash -->|replay/patient/control| mq
+    dash -->|replay/start, replay/patient/control| mq
+    mq -->|replay/start| la[launcher]
+    la -->|starts| rep
 ```
 
 Every sensor is replayed at its own native cadence, with no interpolation. Libre glucose is
@@ -48,31 +51,26 @@ python3 -m ml.train
 
 ## Demoing the dashboard
 
-**1. Start the broker, the twin and the dashboard.**
+**1. Start everything:** the broker, the twin, the dashboard and the launcher, which starts
+replays for the dashboard.
 
 ```bash
-docker compose up -d --build broker twin dashboard
+docker compose up -d --build
 ```
 
-If you trained the models after the twin was already running, restart it with
-`docker compose restart twin`.
+If you built the event tables or trained the models after this, restart the twin and the
+launcher: `docker compose restart twin launcher`.
 
-**2. Open the dashboard before you start the replay:**
-http://localhost:8080/?patient=HUPA0007P
+**2. Open the dashboard:** http://localhost:8080
 
-The page only keeps the readings that arrive while it is open, so open it first and do not
-reload it during the demo.
-
-**3. Stream a patient** (in a terminal):
-
-```bash
-docker compose run --rm replayer HUPA0007P --start 2018-09-28T23:35 --speed 3600
-```
+**3. Stream a patient.** In the "Start a replay" box, pick HUPA0007P, keep "from where the
+model's training data ends" and "1 h per second", and click **▶ Start**. The dashboard switches
+to that patient and fills up as the readings arrive.
 
 This replays HUPA0007P's last four days at one hour of data per second, so about 1.5 minutes.
-It starts where the model's training data ends, so the forecasts are on data the model has not
-seen. The first ~5 hours are a warm-up (insulin given before the window is unknown). Lows happen
-on 1 and 2 October, in the second half of the replay. For a slower demo use `--speed 1800`.
+Starting where the training data ends means the forecasts are on data the model has not seen.
+The first ~5 hours are a warm-up (insulin given before the window is unknown). Lows happen on
+1 and 2 October, in the second half of the replay. For a slower demo pick "30 min per second".
 
 The tiles show the latest glucose (and how old it is), insulin and carbs on board, the pump and
 the +30/+60 min forecast. The chart shows the last 12 hours: glucose, sensor scans (○),
@@ -80,15 +78,16 @@ boluses (▲), meals (●), the dashed forecast with its band, and a red mark at
 a low alert was raised. The "Low alert sensitivity" slider widens or narrows the band: wider
 means more alerts, and the note below it says how that setting did on the training data.
 
-**4. Pause and resume.** Click **⏸ Pause** above the chart. It pauses the replayer itself, so
-the twin stops too. Click **▶ Resume** to continue exactly where it stopped. The button reads
-"No replay running" before the replay starts and after it ends.
+**4. Pause, resume and stop.** Click **⏸ Pause** above the chart. It pauses the replayer itself,
+so the twin stops too. Click **▶ Resume** to continue exactly where it stopped, or **■ Stop** to
+end the replay. You can then start it again from the top.
 
 **5. Look back in time.** Drag the chart to the right to move back (this works while playing,
 paused or after the replay ends). The dashed vertical line is the moment you selected. The chart
 shows the forecast the twin made at that moment and what really happened after it, so you can
 drag to a red low-alert mark and see whether the low came. Click **Live** to jump back to the
-latest data. You can only look back over data the page received while it was open.
+latest data. You can only look back over data the page received while it was open, so don't
+reload it during the demo.
 
 **6. Stop everything:**
 
@@ -96,12 +95,14 @@ latest data. You can only look back over data the page received while it was ope
 docker compose down
 ```
 
-To demo another patient, change `?patient=` (or use the selector in the header) and replay that
-patient. To start a replay at a patient's unseen data, use their `trained_until` from
-`ml/models/<patient>.json` as `--start`. Otherwise the dashboard warns that the forecasts are
-on training data.
+### Replaying from a terminal
 
-### Replayer options
+For options the dashboard does not offer, such as a custom window, run the replayer yourself
+with the dashboard already open. Pause, resume and stop on the dashboard work for it too.
+
+```bash
+docker compose run --rm replayer HUPA0007P --start 2018-09-28T23:35 --speed 3600
+```
 
 Anything after the patient ID is passed to `replayer/publisher.py`:
 
@@ -120,8 +121,11 @@ At the end the replayer prints how late each message was published.
   8080, often a local `mosquitto` or `python -m http.server`. Stop it (`lsof -i :1883`).
 - **`FileNotFoundError ... events/HUPA0007P.csv`**: run the loader (Setup).
 - **Dashboard shows no forecast** ("no model"): train the models, then `docker compose restart twin`.
-- **Replay runs but the dashboard stays empty**: the twin or the page was not open when the
-  replay started. Check `docker compose logs twin`, reload the page and replay again.
+- **"No launcher running"** in the Start box: `docker compose up -d launcher`. If it starts but
+  lists no patients, build the event tables first (Setup) and restart it.
+- **Start does nothing**: see `docker compose logs launcher` for why it refused.
+- **Replay runs but the dashboard stays empty**: the twin was not running when the replay
+  started. Check `docker compose logs twin`, then stop and start the replay again.
 - **Watch the raw messages**:
   `docker compose exec broker mosquitto_sub -t 'twin/+/state' -v` (or `-t 'hupa/#'` for the sensors).
 
