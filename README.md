@@ -42,7 +42,7 @@ git-ignored, so a fresh clone has neither. Without the models the twin runs but 
 forecast.
 
 ```bash
-python notebooks/loader.py
+python3 notebooks/loader.py
 ```
 
 ```bash
@@ -134,8 +134,8 @@ At the end the replayer prints how late each message was published.
 ## Development
 
 ```bash
-python -m pytest twin replayer ml        # tests
-python -m replayer.replay HUPA0004P      # in-process replay without the broker
+python3 -m pytest twin replayer ml        # tests
+python3 -m replayer.replay HUPA0004P      # in-process replay without the broker
 ```
 
 ## Documentation
