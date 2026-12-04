@@ -237,7 +237,7 @@ client.on('message', (topic, buf) => {
   if (ns === 'twin' && signal === 'forecast') {
     const last = s.forecasts[s.forecasts.length - 1];
     if (last && t(m.time) < t(last.time)) s.forecasts = []; // a new replay run
-    if (!last || m.time !== last.time) s.forecasts.push(m);
+    if (last && m.time === last.time) s.forecasts[s.forecasts.length - 1] = m; else s.forecasts.push(m);
     if (s.forecasts.length > 2000) s.forecasts.splice(0, 1000);
     setupLevels(m);
   }
