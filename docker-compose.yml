@@ -13,6 +13,9 @@ services:
     build:
       context: .
       dockerfile: twin/Dockerfile
+    environment:
+      # steps arrive every minute of data, so the state and forecast keep updating between readings
+      - SNAPSHOT_ON=glucose,glucose_scan,steps
     depends_on:
       - broker
     volumes:

@@ -199,9 +199,12 @@ always-on service that does it for it:
 
 ## Twin output: `twin/<patient>/state`
 
-Published by the twin after each `glucose` message (the same default as `--every glucose`
-in `replay.py`). The payload is the dict returned by `PatientState.snapshot()`, with
-`time` in the same ISO format and `null` for missing values:
+Published by the twin after each `glucose`, `glucose_scan` and `steps` message under Docker
+(`SNAPSHOT_ON` in `docker-compose.yml`). `steps` arrives every minute of data, so the state keeps
+updating between glucose readings; `glucose` is null until the first one arrives. Run outside
+Docker, the default is `glucose` only (the same as `--every glucose` in `replay.py`). The payload
+is the dict returned by `PatientState.snapshot()`, with `time` in the same ISO format and `null`
+for missing values:
 
 ```json
 {"time": "2018-07-12T14:52:00", "glucose": 143.0, "glucose_age_min": 82.0,
@@ -249,8 +252,8 @@ shortened to two of the eight levels and one horizon, numbers rounded:
   while the twin is not subscribed is lost.
 - **`seq == 1` starts a new replay run** and resets that patient's state. Any other `seq`
   that does not follow the previous one is logged as a gap (a lost or reordered message).
-- It publishes the state after each `glucose` message by default (`--on` or `SNAPSHOT_ON`
-  changes this, for example `glucose,glucose_scan` for patients with scans only).
+- It publishes the state after each message whose signal is in `--on` or `SNAPSHOT_ON`:
+  `glucose,glucose_scan,steps` in `docker-compose.yml`, `glucose` if neither is set.
 - It only reads the broker. It never reads the event files, so the replayer can be swapped
   for any other publisher that follows this contract.
 

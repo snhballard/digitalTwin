@@ -237,8 +237,8 @@ client.on('message', (topic, buf) => {
   if (ns === 'twin' && signal === 'forecast') {
     const last = s.forecasts[s.forecasts.length - 1];
     if (last && t(m.time) < t(last.time)) s.forecasts = []; // a new replay run
-    if (!last || m.time !== last.time) s.forecasts.push(m);
-    if (s.forecasts.length > 2000) s.forecasts.splice(0, 1000);
+    if (last && m.time === last.time) s.forecasts[s.forecasts.length - 1] = m; else s.forecasts.push(m);
+    if (s.forecasts.length > 10000) s.forecasts.splice(0, 1000);   // one per minute of data: about 6 days
     setupLevels(m);
   }
   else if (ns === 'twin') { s.state = m; s.now = Math.max(s.now, t(m.time)); }
@@ -284,7 +284,12 @@ $('level').oninput = e => {
 $('levelreset').onclick = () => { level = null; localStorage.removeItem('level'); const fc = s.forecasts[s.forecasts.length - 1]; if (fc) setupLevels(fc); draw(); };
 
 function forecastPanel(fc) {
-  if (!fc) return;
+  if (!fc) {   // nothing yet for this patient or run: do not keep showing the previous one
+    for (const id of ['f30', 'f60']) { $(id).textContent = '–'; $(id).className = 'v'; $(id + 's').textContent = 'no forecast'; }
+    $('levelnote').textContent = 'Waiting for a forecast (needs a trained model: python3 -m ml.train).';
+    $('insample').textContent = '';
+    return;
+  }
   const lv = levelOf(fc), k = key(lv);
   $('levelv').textContent = `${Math.round(100 * (1 - 2 * lv))}% band (alert at ≥ ${Math.round(100 * lv)}% chance of a low)` + (lv === fc.default_level ? ', default' : '');
   const st = fc.level_stats[k] || {};
@@ -316,7 +321,7 @@ function draw() {
     age = st.glucose_age_min + (s.now - t(st.time)) / 60e3; // age at the replay clock, not at the last state
     $('g').textContent = fmt(st.glucose); $('g').className = 'v ' + range(st.glucose);
     $('gs').textContent = `mg/dL, measured ${age < 90 ? fmt(age) + ' min' : fmt(age / 60, 1) + ' h'} ago`;
-  }
+  } else { $('g').textContent = '–'; $('g').className = 'v'; $('gs').textContent = 'mg/dL'; }
   if (st) {
     $('iob').textContent = fmt(st.iob, 1);
     $('iobs').textContent = `U: bolus ${fmt(st.iob_bolus, 1)}, basal ${fmt(st.iob_basal, 1)}, long ${fmt(st.iob_long, 1)}`;
